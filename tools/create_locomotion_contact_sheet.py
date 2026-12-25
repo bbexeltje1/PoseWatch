@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 CAPTURES = Path("captures")
-GIF_PATTERN = re.compile(r"four-gait-comparison-v(\d+(?:\.\d+)*)\.gif$")
+GIF_PATTERN = re.compile(r"running-cycle-v(\d+(?:\.\d+)*)\.gif$")
 
 
 def version_key(path: Path) -> tuple[int, ...]:
@@ -15,7 +15,7 @@ def version_key(path: Path) -> tuple[int, ...]:
 
 
 def main() -> None:
-    gifs = sorted(CAPTURES.glob("four-gait-comparison-v*.gif"), key=version_key)
+    gifs = sorted(CAPTURES.glob("running-cycle-v*.gif"), key=version_key)
     if not gifs:
         raise SystemExit("No versioned locomotion GIF found in captures/.")
     source = gifs[-1]
@@ -48,8 +48,8 @@ def main() -> None:
         sheet.paste(frame, (x, y + 34))
         draw.text((x + 12, y + 8), f"{source.name}  |  frame {frame_index + 1}/{frame_count}", fill=(235, 240, 248), font=font)
 
-    versioned = CAPTURES / f"four-gait-contact-sheet-v{version}.png"
-    stable = CAPTURES / "four-gait-contact-sheet.png"
+    versioned = CAPTURES / f"running-cycle-contact-sheet-v{version}.png"
+    stable = CAPTURES / "running-cycle-contact-sheet.png"
     sheet.save(versioned, optimize=True)
     sheet.save(stable, optimize=True)
     print(f"Created visual review sheets from {source}: {versioned} ({len(indices)} samples)")
