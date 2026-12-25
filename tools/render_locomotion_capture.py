@@ -9,64 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from skimage.measure import marching_cubes
-
-
-def _capsule_field(x, y, z, a, b, radius):
-    ab = b - a
-    denom = max(float(np.dot(ab, ab)), 1.0e-8)
-    t = np.clip(((x-a[0])*ab[0] + (y-a[1])*ab[1] + (z-a[2])*ab[2]) / denom, 0.0, 1.0)
-    dx, dy, dz = x-(a[0]+t*ab[0]), y-(a[1]+t*ab[1]), z-(a[2]+t*ab[2])
-    return np.sqrt(dx*dx + dy*dy + dz*dz) - radius
-
-
-def _ellipsoid_field(x, y, z, center, radii):
-    qx, qy, qz = (x-center[0])/radii[0], (y-center[1])/radii[1], (z-center[2])/radii[2]
-    k0 = np.sqrt(qx*qx + qy*qy + qz*qz)
-    k1 = np.sqrt((qx/radii[0])**2 + (qy/radii[1])**2 + (qz/radii[2])**2)
-    return k0*(k0-1.0)/np.maximum(k1, 1.0e-6)
-
-
-def _smooth_union(a, b, width=0.075):
-    h = np.clip(0.5 + 0.5*(b-a)/width, 0.0, 1.0)
-    return b*(1.0-h) + a*h - width*h*(1.0-h)
-
-
-def build_unified_body(pose_data, root_position, spacing=0.045):
-    """Build one watertight athlete surface from pose-driven SDF primitives."""
-    root = np.asarray(root_position, dtype=np.float64)
-    local = lambda value: np.asarray(value, dtype=np.float64) - root
-    x0, y0, z0 = -0.52, -0.08, -0.66
-    xs = np.arange(x0, 0.52+spacing, spacing, dtype=np.float32)
-    ys = np.arange(y0, 2.02+spacing, spacing, dtype=np.float32)
-    zs = np.arange(z0, 0.66+spacing, spacing, dtype=np.float32)
-    x, y, z = np.meshgrid(xs, ys, zs, indexing="ij")
-    pelvis, chest, neck, head = (local(pose_data[k]) for k in ("pelvis", "chest", "neck", "head"))
-    hips, knees, ankles, toes = ([local(v) for v in pose_data[k]] for k in ("hips", "knees", "ankles", "toes"))
-    shoulders, elbows, wrists, hands = ([local(v) for v in pose_data[k]] for k in ("shoulders", "elbows", "wrists", "hand_tips"))
-    field = _ellipsoid_field(x, y, z, pelvis, (0.225, 0.165, 0.155))
-    field = _smooth_union(field, _capsule_field(x, y, z, pelvis+[0.0, 0.04, 0.0], chest, 0.175))
-    field = _smooth_union(field, _capsule_field(x, y, z, chest, neck, 0.073))
-    field = _smooth_union(field, _ellipsoid_field(x, y, z, head, (0.132, 0.225, 0.124)))
-    for side in range(2):
-        field = _smooth_union(field, _capsule_field(x, y, z, shoulders[side], elbows[side], 0.071))
-        field = _smooth_union(field, _capsule_field(x, y, z, elbows[side], wrists[side], 0.056))
-        field = _smooth_union(field, _ellipsoid_field(x, y, z, hands[side], (0.052, 0.072, 0.043)))
-        field = _smooth_union(field, _capsule_field(x, y, z, hips[side], knees[side], 0.112))
-        field = _smooth_union(field, _capsule_field(x, y, z, knees[side], ankles[side], 0.077))
-        field = _smooth_union(field, _capsule_field(x, y, z, ankles[side], toes[side], 0.060))
-    verts, faces, normals, _ = marching_cubes(field, level=0.0, spacing=(spacing, spacing, spacing), allow_degenerate=False)
-    verts += np.array([x0, y0, z0], dtype=np.float32)
-    return verts.astype(np.float32), faces.astype(np.int32), normals.astype(np.float32)
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-import pose_viewer_3 as pose  # noqa: E402
-from procedural_body import build_body_surface  # noqa: E402
-
-pose._phase_override = 0.0
-pose._phase_freeze = False
-pose._manual_joint_offsets = {}
+from procedural_body import build_body_surface
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
@@ -131,7 +74,12 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
     draw.line((x0 + 34, ground_y, x1 - 34, ground_y), fill=GRID, width=2)
     draw.ellipse((cx - 66, ground_y - 4, cx + 66, ground_y + 7), fill=(18, 24, 33))
 
-    vertices, faces, normals = build_unified_body(pose_data, state.position)
+    # One marching-cubes surface fuses the anatomical volumes into a continuous
+    # character. The pose skeleton remains the animation source of truth.
+    body = build_body_surface(pose_data, resolution=(34, 76, 30))
+    vertices = body.vertices.astype(np.float64) - state.position
+    normals = body.normals.astype(np.float64)
+    faces = body.faces
     focal, camera_distance = 1040.0, 5.35
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
     camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
@@ -139,7 +87,7 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
     valid = np.all(depths[faces] > 0.1, axis=1)
     faces = faces[valid]
     triangles = []
-    skin = (0.66, 0.70, 0.75)
+    skin = (0.78, 0.80, 0.83)
     for face in faces:
         points3 = camera[face]
         points = [(cx + focal*px/(pz+camera_distance),
