@@ -63,9 +63,11 @@ def shade(rgb, normal, accent):
         n /= length
     light = np.array([0.30, 0.82, -0.50], dtype=np.float64)
     light /= np.linalg.norm(light)
-    intensity = 0.48 + 0.52 * max(0.0, float(np.dot(n, light)))
-    tint = 0.78 + 0.22 * (sum(accent) / (3.0 * 255.0))
-    return tuple(max(0, min(255, int(c * intensity * tint))) for c in rgb)
+    # Marching-cubes normals can be oriented either way depending on field
+    # convention; two-sided diffuse keeps the whole surface consistently lit.
+    diffuse = abs(float(np.dot(n, light)))
+    intensity = 0.46 + 0.54 * diffuse
+    return tuple(max(0, min(255, int(c * intensity))) for c in rgb)
 
 
 def render_mesh(draw, state, pose_data, templates, panel_box, accent):
@@ -81,13 +83,13 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
     normals = body.normals.astype(np.float64)
     faces = body.faces
     focal, camera_distance = 1040.0, 5.35
-    target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
+    target_up = 0.0
     camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
     depths = camera[:, 2] + camera_distance
     valid = np.all(depths[faces] > 0.1, axis=1)
     faces = faces[valid]
     triangles = []
-    skin = (0.78, 0.80, 0.83)
+    skin = (0.72, 0.76, 0.81)
     for face in faces:
         points3 = camera[face]
         points = [(cx + focal*px/(pz+camera_distance),
