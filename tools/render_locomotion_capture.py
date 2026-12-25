@@ -12,14 +12,15 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pose_viewer_3 as pose  # noqa: E402
+from procedural_body import build_body_surface  # noqa: E402
 
 pose._phase_override = 0.0
 pose._phase_freeze = False
 pose._manual_joint_offsets = {}
 
-WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 24, 120
+WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 72
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.9"
+CAPTURE_VERSION = "v0.10"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -47,20 +48,6 @@ def font(size: int, bold: bool = False):
 
 
 TITLE, LABEL, SMALL = font(28, True), font(21, True), font(15)
-BINDINGS = [
-    ("Pelvis", "Pelvis"), ("Torso", "Torso"), ("Neck", "Neck"), ("Head", "Head"),
-    ("UpperArm", "LeftUpperArm"), ("Forearm", "LeftForearm"),
-    ("UpperArm", "RightUpperArm"), ("Forearm", "RightForearm"),
-    ("Thigh", "LeftThigh"), ("Shin", "LeftShin"), ("Foot", "LeftFoot"),
-    ("Thigh", "RightThigh"), ("Shin", "RightShin"), ("Foot", "RightFoot"),
-    ("Joint", "LeftShoulderJoint"), ("Joint", "RightShoulderJoint"),
-    ("Joint", "LeftElbowJoint"), ("Joint", "RightElbowJoint"),
-    ("Joint", "LeftWristJoint"), ("Joint", "RightWristJoint"),
-    ("Joint", "LeftHipJoint"), ("Joint", "RightHipJoint"),
-    ("Joint", "LeftKneeJoint"), ("Joint", "RightKneeJoint"),
-    ("Joint", "LeftAnkleJoint"), ("Joint", "RightAnkleJoint"),
-]
-
 
 def camera_basis():
     eye = np.array([3.8, 2.5, 6.0], dtype=np.float64)
@@ -88,56 +75,61 @@ def shade(rgb, normal, accent):
     return tuple(max(0, min(255, int(c * intensity * tint))) for c in rgb)
 
 
-def render_mesh(draw, state, pose_data, templates, panel_box, accent):
+def render_mesh(draw, state, pose_data, panel_box, accent):
     x0, y0, x1, y1 = panel_box
     cx, ground_y = (x0 + x1) // 2, y1 - 92
-    # Ground reference and a soft contact shadow keep foot placement readable.
     draw.line((x0 + 34, ground_y, x1 - 34, ground_y), fill=GRID, width=2)
-    draw.ellipse((cx - 74, ground_y - 5, cx + 74, ground_y + 8), fill=(12, 18, 27))
-    draw.ellipse((cx - 52, ground_y - 3, cx + 52, ground_y + 5), fill=(9, 14, 22))
+    draw.ellipse((cx - 66, ground_y - 4, cx + 66, ground_y + 8), fill=(15, 21, 29))
+    draw.ellipse((cx - 43, ground_y - 2, cx + 43, ground_y + 5), fill=(11, 16, 24))
 
-    mats = pose.build_bone_transforms(pose_data, state.facing_yaw, 0.050)
+    # Build one watertight-style implicit surface from the animated anatomical
+    # volumes. Recenter world-space pose points so the mesh stays origin-local.
+    local_pose = dict(pose_data)
     root = state.position.copy()
+    point_keys = ("pelvis", "spine_01", "spine_02", "chest", "neck", "head",
+                  "hips", "knees", "ankles", "toes", "clavicles", "shoulders",
+                  "elbows", "wrists", "hand_tips")
+    for key in point_keys:
+        value = pose_data[key]
+        if isinstance(value, list):
+            local_pose[key] = [np.asarray(v, dtype=np.float32) - root.astype(np.float32) for v in value]
+        else:
+            local_pose[key] = np.asarray(value, dtype=np.float32) - root.astype(np.float32)
+
+    surface = build_body_surface(local_pose, resolution=(30, 66, 26))
+    vertices = surface.vertices.astype(np.float64) - root
+    camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
+    depths = camera[:, 2] + 5.9
+    visible = depths > 0.1
     focal = 880.0
-    camera_distance = 5.9
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
-    triangles = []
+    screen = np.empty((len(vertices), 2), dtype=np.float64)
+    screen[:, 0] = cx + focal * camera[:, 0] / np.maximum(depths, 0.1)
+    screen[:, 1] = ground_y - focal * (camera[:, 1] - target_up) / np.maximum(depths, 0.1)
 
-    for part_name, bone_name in BINDINGS:
-        mesh_name = part_name
-        tris, base_color = templates[mesh_name]
-        matrix = mats[bone_name].astype(np.float64)
-        for a, b, c, normal in tris:
-            local = np.stack((a, b, c), axis=0).astype(np.float64)
-            world = (matrix[:3, :3] @ local.T).T + matrix[:3, 3]
-            world -= root
-            camera = np.stack((
-                world @ CAM_RIGHT,
-                world @ CAM_UP,
-                world @ CAM_FORWARD,
-            ), axis=1)
-            depth = camera[:, 2] + camera_distance
-            if np.min(depth) <= 0.1:
-                continue
-            points = []
-            for px, py, pz in camera:
-                z = pz + camera_distance
-                points.append((cx + focal * px / z, ground_y - focal * (py - target_up) / z))
-            avg_depth = float(np.mean(depth))
-            n_world = matrix[:3, :3] @ np.asarray(normal, dtype=np.float64)
-            color = shade(tuple(int(v * 255) for v in base_color), n_world, accent)
-            triangles.append((avg_depth, points, color))
-
-    # Painter's order: far surfaces first. The actual PoseWatch loft meshes are used.
-    triangles.sort(key=lambda item: item[0], reverse=True)
-    for _, points, color in triangles:
-        draw.polygon(points, fill=color)
+    light = np.array([-0.35, 0.82, 0.45], dtype=np.float64)
+    light /= np.linalg.norm(light)
+    tri_depth = depths[surface.faces].mean(axis=1)
+    order = np.argsort(tri_depth)[::-1]
+    for face_id in order:
+        ids = surface.faces[face_id]
+        if not np.all(visible[ids]):
+            continue
+        pts = [tuple(screen[i]) for i in ids]
+        n = surface.normals[ids].mean(axis=0).astype(np.float64)
+        n /= max(float(np.linalg.norm(n)), 1.0e-8)
+        diffuse = 0.42 + 0.58 * max(0.0, float(np.dot(n, light)))
+        # Restrained athletic-clay material; the gait panel accent is only a tint.
+        tint = np.asarray(accent, dtype=np.float64) / 255.0
+        base = np.array([0.70, 0.75, 0.82]) * (0.90 + 0.10 * tint)
+        color = tuple(int(np.clip(v * diffuse * 255.0, 0, 255)) for v in base)
+        draw.polygon(pts, fill=color)
 
 
 def render():
     ctrl = pose.ControllerConfig()
     cfg = pose.PoseConfig()
-    templates = pose.build_part_templates()
+    templates = None
     modes = [
         ("IDLE", "Idle", "Settled stance  •  subtle postural motion"),
         ("WALK", "Walk", "2.1 m/s  •  longer support  •  measured cadence"),
