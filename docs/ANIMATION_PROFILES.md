@@ -30,6 +30,8 @@ Open `pose_preset.json` and edit the `animations.gaits` object. The shipped prof
 
 The global `pose` section still provides shared character proportions and base controls such as `strideLengthMeters`, `stepHeightMeters`, `stanceFraction`, `doubleSupportFraction`, `kneeFlexScale`, and `armSwingScale`. A gait profile multiplies or shapes those shared values.
 
+The `idle` profile is the baseline. Its elbow bend is taken from `pose.idleElbowFlex`; the remaining profile values blend toward `walk` as movement becomes active. This gives the pose a clean starting point before the locomotion cycles take over.
+
 ## Blend thresholds
 
 The `animations.transitions` section controls when the viewer blends from walking to running and from running to sprinting:
