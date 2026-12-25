@@ -955,22 +955,54 @@ def build_loft_triangles(
     return tris
 
 
+def build_uv_sphere_triangles(rings: int = 12, segments: int = 20) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Smooth ellipsoid-ready sphere with averaged vertex normals."""
+    vertices: List[List[np.ndarray]] = []
+    normals: List[List[np.ndarray]] = []
+    for ri in range(rings + 1):
+        phi = -0.5 * math.pi + math.pi * ri / rings
+        row = []
+        for si in range(segments):
+            theta = 2.0 * math.pi * si / segments
+            n = np.array([math.cos(phi) * math.cos(theta), math.sin(phi),
+                          math.cos(phi) * math.sin(theta)], dtype=np.float32)
+            row.append(n.copy())
+        vertices.append(row)
+        normals.append(row)
+    tris = []
+    for ri in range(rings):
+        for si in range(segments):
+            sj = (si + 1) % segments
+            for ids in ((ri, si, ri + 1, si, ri + 1, sj),
+                        (ri, si, ri + 1, sj, ri, sj)):
+                a, b, c = (vertices[ids[k]][ids[k + 1]] for k in (0, 2, 4))
+                na, nb, nc = (normals[ids[k]][ids[k + 1]] for k in (0, 2, 4))
+                tris.append((a, b, c, (na + nb + nc) / 3.0))
+    return tris
+
+
 def build_part_templates() -> Dict[str, Tuple[List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]], Tuple[float, float, float]]]:
-    limb = [(0.0, 0.84, 0.86), (0.12, 0.94, 0.96), (0.32, 1.0, 1.0), (0.62, 0.96, 0.98), (0.88, 0.88, 0.90), (1.0, 0.82, 0.84)]
-    torso = [(0.0, 0.62, 0.66), (0.18, 0.70, 0.72), (0.42, 0.64, 0.72), (0.68, 0.78, 0.82), (0.88, 1.0, 0.96), (1.0, 0.76, 0.78)]
-    pelvis = [(0.0, 0.72, 0.76), (0.22, 0.94, 0.96), (0.48, 1.0, 1.0), (0.76, 0.86, 0.90), (1.0, 0.70, 0.74)]
-    head = [(0.0, 0.42, 0.48), (0.18, 0.72, 0.78), (0.52, 0.84, 0.86), (0.82, 0.70, 0.74), (1.0, 0.28, 0.34)]
+    limb = [(0.0, 0.78, 0.82), (0.08, 0.90, 0.92), (0.24, 1.0, 1.0),
+            (0.50, 1.02, 1.0), (0.76, 0.96, 0.94), (0.92, 0.88, 0.88), (1.0, 0.80, 0.82)]
+    torso = [(0.0, 0.68, 0.70), (0.12, 0.78, 0.78), (0.30, 0.76, 0.80),
+             (0.52, 0.72, 0.78), (0.72, 0.86, 0.88), (0.90, 1.0, 0.98), (1.0, 0.82, 0.84)]
+    pelvis = [(0.0, 0.72, 0.76), (0.16, 0.90, 0.94), (0.42, 1.0, 1.0),
+              (0.72, 0.92, 0.94), (1.0, 0.72, 0.76)]
+    head = [(0.0, 0.42, 0.48), (0.14, 0.68, 0.74), (0.48, 0.84, 0.86),
+            (0.80, 0.72, 0.74), (1.0, 0.30, 0.34)]
     foot = [(0.0, 0.48, 0.28), (0.22, 0.62, 0.26), (0.62, 0.78, 0.34), (0.86, 0.70, 0.30), (1.0, 0.32, 0.18)]
+    neutral = (0.78, 0.81, 0.85)
     return {
-        "Pelvis": (build_loft_triangles(pelvis, 20), (0.60, 0.64, 0.69)),
-        "Torso": (build_loft_triangles(torso, 24), (0.85, 0.87, 0.90)),
-        "Neck": (build_loft_triangles(limb, 20), (0.44, 0.48, 0.53)),
-        "Head": (build_loft_triangles(head, 24), (0.90, 0.92, 0.95)),
-        "UpperArm": (build_loft_triangles(limb, 20), (0.81, 0.84, 0.88)),
-        "Forearm": (build_loft_triangles(limb, 20), (0.76, 0.80, 0.84)),
-        "Thigh": (build_loft_triangles(limb, 20), (0.81, 0.84, 0.88)),
-        "Shin": (build_loft_triangles(limb, 20), (0.60, 0.64, 0.69)),
-        "Foot": (build_loft_triangles(foot, 12), (0.50, 0.54, 0.59)),
+        "Pelvis": (build_loft_triangles(pelvis, 28), (0.72, 0.75, 0.79)),
+        "Torso": (build_loft_triangles(torso, 32), neutral),
+        "Neck": (build_loft_triangles(limb, 24), (0.76, 0.79, 0.83)),
+        "Head": (build_loft_triangles(head, 32), (0.86, 0.88, 0.91)),
+        "UpperArm": (build_loft_triangles(limb, 28), neutral),
+        "Forearm": (build_loft_triangles(limb, 28), (0.75, 0.78, 0.82)),
+        "Thigh": (build_loft_triangles(limb, 28), neutral),
+        "Shin": (build_loft_triangles(limb, 28), (0.74, 0.77, 0.81)),
+        "Foot": (build_loft_triangles(foot, 20), (0.62, 0.66, 0.71)),
+        "Joint": (build_uv_sphere_triangles(), (0.78, 0.81, 0.85)),
     }
 
 
@@ -1020,6 +1052,24 @@ def build_bone_transforms(pose: Dict[str, object], yaw: float, forearm_rz: float
         f_rot = rot_yaw @ rot_axis_angle(np.array([1.0, 0.0, 0.0]), pose["foot_pitch"][side])
         f_center = ankles[side] - f_rot @ (foot_scale * ankle_pivot_local)
         mats[name] = make_transform(f_center, f_rot, foot_scale).astype(np.float32)
+
+    # Overlapping soft-tissue volumes conceal hard bone endpoints at every joint.
+    joint_specs = {
+        "LeftShoulderJoint": (shoulders[0], (0.080, 0.092, 0.078)),
+        "RightShoulderJoint": (shoulders[1], (0.080, 0.092, 0.078)),
+        "LeftElbowJoint": (elbows[0], (0.060, 0.064, 0.060)),
+        "RightElbowJoint": (elbows[1], (0.060, 0.064, 0.060)),
+        "LeftWristJoint": (wrists[0], (0.047, 0.050, 0.047)),
+        "RightWristJoint": (wrists[1], (0.047, 0.050, 0.047)),
+        "LeftHipJoint": (hips[0], (0.105, 0.105, 0.095)),
+        "RightHipJoint": (hips[1], (0.105, 0.105, 0.095)),
+        "LeftKneeJoint": (knees[0], (0.080, 0.084, 0.078)),
+        "RightKneeJoint": (knees[1], (0.080, 0.084, 0.078)),
+        "LeftAnkleJoint": (ankles[0], (0.060, 0.060, 0.060)),
+        "RightAnkleJoint": (ankles[1], (0.060, 0.060, 0.060)),
+    }
+    for joint_name, (joint_pos, joint_scale) in joint_specs.items():
+        mats[joint_name] = make_transform(joint_pos, rot_yaw, np.asarray(joint_scale)).astype(np.float32)
     return mats
 
 
