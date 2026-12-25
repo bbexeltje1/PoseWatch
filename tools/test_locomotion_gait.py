@@ -24,6 +24,11 @@ def assert_pose_finite(state, ctrl, cfg, label: str) -> None:
             assert math.isfinite(float(values)), f"{label}: non-finite {key}"
     mats = pose.build_bone_transforms(data, state.facing_yaw, cfg.forearm_radius_z)
     assert all(np.isfinite(m).all() for m in mats.values()), f"{label}: non-finite bone transform"
+    required_joints = {
+        "LeftShoulderJoint", "RightShoulderJoint", "LeftElbowJoint", "RightElbowJoint",
+        "LeftHipJoint", "RightHipJoint", "LeftKneeJoint", "RightKneeJoint",
+    }
+    assert required_joints.issubset(mats), f"{label}: missing blended joint volumes"
     return data
 
 
