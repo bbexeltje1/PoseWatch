@@ -918,42 +918,44 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 def build_loft_triangles(
     radii_y: List[Tuple[float, float, float]], segments: int = 16
 ) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Create a closed loft with smooth analytic-style vertex normals."""
     rings: List[List[np.ndarray]] = []
-    for t, rx, rz in radii_y:
-        y = t - 0.5
-        ring = [
-            np.array(
-                [rx * math.cos(2.0 * math.pi * s / segments), y, rz * math.sin(2.0 * math.pi * s / segments)],
-                dtype=np.float32,
-            )
-            for s in range(segments)
-        ]
+    normal_rings: List[List[np.ndarray]] = []
+    for ri, (t, rx, rz) in enumerate(radii_y):
+        prev = radii_y[max(0, ri - 1)]
+        nxt = radii_y[min(len(radii_y) - 1, ri + 1)]
+        span = max(1e-6, nxt[0] - prev[0])
+        drx = (nxt[1] - prev[1]) / span
+        drz = (nxt[2] - prev[2]) / span
+        ring, nring = [], []
+        for si in range(segments):
+            theta = 2.0 * math.pi * si / segments
+            cs, sn = math.cos(theta), math.sin(theta)
+            ring.append(np.array([rx * cs, t - 0.5, rz * sn], dtype=np.float32))
+            normal = np.array([rz * cs, -drx * rz * cs * cs - drz * rx * sn * sn, rx * sn], dtype=np.float32)
+            ln = float(np.linalg.norm(normal))
+            nring.append(normal / max(ln, 1e-8))
         rings.append(ring)
+        normal_rings.append(nring)
 
     tris: List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
     for i in range(len(rings) - 1):
         r0, r1 = rings[i], rings[i + 1]
-        for s in range(segments):
-            sn = (s + 1) % segments
-            a, b, c = r0[s], r1[s], r1[sn]
-            n = np.cross(b - a, c - a)
-            ln = float(np.linalg.norm(n))
-            n = (n / ln).astype(np.float32) if ln > 1e-6 else np.array([0.0, 1.0, 0.0], dtype=np.float32)
-            tris.append((a, b, c, n))
-            a2, b2, c2 = r0[s], r1[sn], r0[sn]
-            n2 = np.cross(b2 - a2, c2 - a2)
-            ln2 = float(np.linalg.norm(n2))
-            n2 = (n2 / ln2).astype(np.float32) if ln2 > 1e-6 else np.array([0.0, 1.0, 0.0], dtype=np.float32)
-            tris.append((a2, b2, c2, n2))
+        n0, n1 = normal_rings[i], normal_rings[i + 1]
+        for si in range(segments):
+            sj = (si + 1) % segments
+            for ids in ((r0[si], r1[si], r1[sj], n0[si], n1[si], n1[sj]),
+                        (r0[si], r1[sj], r0[sj], n0[si], n1[sj], n0[sj])):
+                a, b, c, na, nb, nc = ids
+                tris.append((a, b, c, (na + nb + nc) / 3.0))
 
     bot_c = np.array([0.0, -0.5, 0.0], dtype=np.float32)
     top_c = np.array([0.0, 0.5, 0.0], dtype=np.float32)
-    for s in range(segments):
-        sn = (s + 1) % segments
-        tris.append((bot_c, rings[0][sn], rings[0][s], np.array([0.0, -1.0, 0.0], dtype=np.float32)))
-        tris.append((top_c, rings[-1][s], rings[-1][sn], np.array([0.0, 1.0, 0.0], dtype=np.float32)))
+    for si in range(segments):
+        sj = (si + 1) % segments
+        tris.append((bot_c, rings[0][sj], rings[0][si], np.array([0.0, -1.0, 0.0], dtype=np.float32)))
+        tris.append((top_c, rings[-1][si], rings[-1][sj], np.array([0.0, 1.0, 0.0], dtype=np.float32)))
     return tris
-
 
 def build_uv_sphere_triangles(rings: int = 12, segments: int = 20) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
     """Smooth ellipsoid-ready sphere with averaged vertex normals."""
