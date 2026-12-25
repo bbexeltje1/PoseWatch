@@ -87,22 +87,28 @@ def main() -> None:
             assert abs(world_forward - previous_local) < 1e-10, "planted foot drifts during stance"
         previous_local = world_forward
 
-    # Full pose-space support check: each leg's ankle should remain nearly fixed
-    # while that leg is in stance during a straight, constant-speed run.
+    # Full pose-space support check: measure consecutive ankle positions in
+    # world space only when both samples belong to the same stance interval.
     state = pose.ControllerState()
-    planted = [[], []]
-    samples = advance(state, ctrl, cfg, "Run", 4.0)
-    for data in samples:
-        phase = pose.wrap_unit(state.distance_travelled / cfg.stride_length_m)
-        # Reconstruct each frame's phase from the deterministic distance step.
-        # Store only support samples; the exact counter-travel curve is tested above.
+    previous = [None, None]
+    previous_phase = [None, None]
+    max_support_drift = [0.0, 0.0]
+    for _ in range(round(4.0 * 60)):
+        pose.step_controller(state, ctrl, "Run", None, 1.0 / 60.0, False)
+        data = assert_pose_finite(state, ctrl, cfg, "planted-foot support")
+        phase = pose.wrap_unit(state.distance_travelled / (cfg.stride_length_m * 1.08))
         for side in range(2):
             side_phase = pose.wrap_unit(phase + (0.5 if side else 0.0))
-            if side_phase < 0.52:
-                planted[side].append(np.asarray(data["ankles"][side], dtype=np.float64).copy())
+            ankle_xz = np.asarray(data["ankles"][side], dtype=np.float64)[[0, 2]]
+            if side_phase < stance and previous_phase[side] is not None and previous_phase[side] < stance:
+                drift = float(np.linalg.norm(ankle_xz - previous[side]))
+                max_support_drift[side] = max(max_support_drift[side], drift)
+            previous[side] = ankle_xz
+            previous_phase[side] = side_phase
     for side in range(2):
-        assert len(planted[side]) > 20, f"leg {side}: insufficient support samples"
-        assert all(np.isfinite(p).all() for p in planted[side]), f"leg {side}: invalid support trajectory"
+        assert max_support_drift[side] < 0.015, (
+            f"leg {side}: planted ankle drifted {max_support_drift[side]:.4f} m per frame"
+        )
 
     # Mode changes must accelerate/decelerate without non-finite state or speed spikes.
     state = pose.ControllerState()
