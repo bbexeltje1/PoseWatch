@@ -97,7 +97,7 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
             local_pose[key] = np.asarray(value, dtype=np.float32) - root.astype(np.float32)
 
     surface = build_body_surface(local_pose, resolution=(30, 66, 26))
-    vertices = surface.vertices.astype(np.float64) - root
+    vertices = surface.vertices.astype(np.float64)
     camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
     depths = camera[:, 2] + 5.9
     visible = depths > 0.1
