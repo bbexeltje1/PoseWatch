@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a focused, full-frame running cycle from PoseWatch's real pose and mesh builders."""
+"""Render four-gait comparison from PoseWatch's real controller, pose and mesh builders."""
 from __future__ import annotations
 
 import math
@@ -19,7 +19,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 24, 120
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.6"
+CAPTURE_VERSION = "v0.7"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -57,7 +57,7 @@ BINDINGS = [
 
 
 def camera_basis():
-    eye = np.array([5.8, 1.9, 0.65], dtype=np.float64)
+    eye = np.array([3.8, 2.5, 6.0], dtype=np.float64)
     target = np.array([0.0, 0.92, 0.0], dtype=np.float64)
     forward = target - eye
     forward /= np.linalg.norm(forward)
@@ -92,8 +92,8 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
 
     mats = pose.build_bone_transforms(pose_data, state.facing_yaw, 0.050)
     root = state.position.copy()
-    focal = 1500.0
-    camera_distance = 4.9
+    focal = 880.0
+    camera_distance = 5.9
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
     triangles = []
 
@@ -132,50 +132,74 @@ def render():
     ctrl = pose.ControllerConfig()
     cfg = pose.PoseConfig()
     templates = pose.build_part_templates()
-    state = pose.ControllerState()
+    modes = [
+        ("IDLE", "Idle", "Settled stance  •  subtle postural motion"),
+        ("WALK", "Walk", "2.1 m/s  •  longer support  •  measured cadence"),
+        ("RUN", "Run", "4.2 m/s  •  controlled stride  •  counter-swing"),
+        ("SPRINT", "Sprint", "6.2 m/s  •  faster cadence  •  compact recovery"),
+    ]
+    states = {name: pose.ControllerState() for name, _, _ in modes}
     frames = []
 
     for frame_index in range(FRAME_COUNT):
         dt = 1.0 / FPS
-        pose.step_controller(state, ctrl, "Run", None, dt, False)
-        pose_data = pose.build_pose(state, ctrl, cfg)
+        poses = {}
+        for name, mode, _ in modes:
+            state = states[name]
+            pose.step_controller(state, ctrl, mode, None, dt, False)
+            poses[name] = pose.build_pose(state, ctrl, cfg)
 
         image = Image.new("RGB", (WIDTH, HEIGHT), BG)
         draw = ImageDraw.Draw(image)
-        draw.text((WIDTH // 2, 42), "POSEWATCH  /  RUNNING CYCLE",
+        draw.text((WIDTH // 2, 34), "POSEWATCH  /  LOCOMOTION STUDY",
                   font=TITLE, fill=TEXT, anchor="mm")
-        draw.text((WIDTH // 2, 78),
-                  "Continuous forward run  •  full-body motion study  •  4.2 m/s",
+        draw.text((WIDTH // 2, 67), "Idle • walk • run • sprint  •  connected procedural loft meshes",
                   font=SMALL, fill=MUTED, anchor="mm")
         draw.rounded_rectangle((WIDTH - 176, 20, WIDTH - 28, 54),
                                radius=10, fill=(35, 48, 65), outline=GRID, width=1)
-        draw.text((WIDTH - 102, 37), f"RUN {CAPTURE_VERSION}",
+        draw.text((WIDTH - 102, 37), f"CAPTURE {CAPTURE_VERSION}",
                   font=SMALL, fill=TEXT, anchor="mm")
-        draw.rounded_rectangle((70, 112, WIDTH - 70, HEIGHT - 70),
-                               radius=24, fill=PANEL, outline=GRID, width=2)
-        draw.text((102, 145), "RUN", font=LABEL, fill=ACCENTS["RUN"])
-        render_mesh(draw, state, pose_data, templates,
-                    (92, 170, WIDTH - 92, HEIGHT - 92), ACCENTS["RUN"])
-        speed = float(np.linalg.norm(state.velocity[[0, 2]]))
-        draw.text((104, HEIGHT - 112), f"{speed:0.2f} m/s",
-                  font=SMALL, fill=ACCENTS["RUN"], anchor="lm")
+
+        margin_x, gap_x, top, gap_y = 34, 24, 100, 24
+        panel_w = (WIDTH - 2 * margin_x - gap_x) // 2
+        panel_h = (HEIGHT - top - 48 - gap_y) // 2
+        for index, (name, _, description) in enumerate(modes):
+            col, row = index % 2, index // 2
+            x0 = margin_x + col * (panel_w + gap_x)
+            y0 = top + row * (panel_h + gap_y)
+            box = (x0, y0, x0 + panel_w, y0 + panel_h)
+            accent = ACCENTS[name]
+            draw.rounded_rectangle(box, radius=18, fill=PANEL, outline=GRID, width=2)
+            draw.rounded_rectangle((x0 + 16, y0 + 15, x0 + 116, y0 + 49),
+                                   radius=10, fill=accent)
+            draw.text((x0 + 66, y0 + 32), name, font=LABEL, fill=(12, 18, 26), anchor="mm")
+            draw.text((x0 + panel_w - 18, y0 + 32), description,
+                      font=SMALL, fill=MUTED, anchor="rm")
+            render_mesh(draw, states[name], poses[name], templates,
+                        (x0 + 12, y0 + 56, x0 + panel_w - 12, y0 + panel_h - 12), accent)
+            speed = float(np.linalg.norm(states[name].velocity[[0, 2]]))
+            draw.text((x0 + 24, y0 + panel_h - 26), f"{speed:0.2f} m/s",
+                      font=SMALL, fill=accent, anchor="lm")
+
         frames.append(image)
 
     out = ROOT / "captures"
     out.mkdir(parents=True, exist_ok=True)
-    versioned_gif = out / f"running-cycle-{CAPTURE_VERSION}.gif"
-    versioned_preview = out / f"running-cycle-{CAPTURE_VERSION}-preview.png"
+    versioned_gif = out / f"four-gait-comparison-{CAPTURE_VERSION}.gif"
+    versioned_preview = out / f"four-gait-comparison-{CAPTURE_VERSION}-preview.png"
     frames[0].save(versioned_gif, save_all=True,
                    append_images=frames[1:], duration=round(1000 / FPS),
                    loop=0, optimize=True, disposal=2)
     frames[min(FRAME_COUNT - 1, FPS * 2)].save(versioned_preview, optimize=True)
-    frames[0].save(out / "running-cycle.gif", save_all=True,
+    # Stable latest links remain convenient; versioned files preserve history.
+    frames[0].save(out / "four-gait-comparison.gif", save_all=True,
                    append_images=frames[1:], duration=round(1000 / FPS),
                    loop=0, optimize=True, disposal=2)
     frames[min(FRAME_COUNT - 1, FPS * 2)].save(
-        out / "running-cycle-preview.png", optimize=True
+        out / "four-gait-comparison-preview.png", optimize=True
     )
-    print(f"Rendered {len(frames)} full-frame running poses at {FPS} FPS: {CAPTURE_VERSION}")
+    print(f"Rendered {len(frames)} frames at {FPS} FPS: {CAPTURE_VERSION}")
+
 
 if __name__ == "__main__":
     render()
