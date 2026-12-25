@@ -21,7 +21,7 @@ Open `pose_preset.json` and edit the `animations.gaits` object. The shipped prof
 | `stepHeightScale` | Scales the foot's vertical path during the gait. |
 | `kneeLiftScale` | Scales knee tuck, heel raise, and flight lift. |
 | `armSwingScale` | Scales arm swing relative to the global `pose.armSwingScale`. |
-| `elbowFlexOffsetRadians` | Adds elbow flex beyond the relaxed idle bend. |
+| `elbowFlexRadians` | Target elbow bend angle for this gait; it blends from the shared idle elbow value. |
 | `torsoLeanScale` | Scales forward running / acceleration lean. |
 | `torsoTwistScale` | Scales the torso's counter-rotation during the gait cycle. |
 | `pelvisBobScale` | Scales the pelvis bob produced by the gait. |
