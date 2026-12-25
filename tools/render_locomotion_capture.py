@@ -9,11 +9,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import pose_viewer_3 as pose  # noqa: E402
+sys.path.insert(0, str(ROOT / "tools"))
+
 from procedural_body import build_body_surface
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.14"
+CAPTURE_VERSION = "v0.15"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
