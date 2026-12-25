@@ -11,6 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pose_viewer_3 as pose
+from procedural_body import build_body_surface
 
 
 def assert_pose_finite(state, ctrl, cfg, label: str) -> None:
@@ -133,10 +134,20 @@ def main() -> None:
     assert horizontal_speed(state) <= ctrl.run_speed + 0.15, "strafe exceeded run speed cap"
     assert_pose_finite(state, ctrl, cfg, "turn/strafe")
 
+    # Unified surface regression: one finite indexed character-local mesh.
+    idle_state = pose.ControllerState()
+    idle_pose = assert_pose_finite(idle_state, ctrl, cfg, "unified body")
+    body = build_body_surface(idle_pose, resolution=(28, 60, 24))
+    assert body.vertices.ndim == 2 and body.vertices.shape[1] == 3
+    assert body.normals.shape == body.vertices.shape
+    assert body.faces.ndim == 2 and body.faces.shape[1] == 3 and len(body.faces) > 1000
+    assert np.isfinite(body.vertices).all() and np.isfinite(body.normals).all()
+    assert body.vertices[:, 1].min() > -0.10 and body.vertices[:, 1].max() < 2.0
+
     templates = pose.build_part_templates()
     for name, (triangles, _) in templates.items():
         assert triangles, f"empty mesh template: {name}"
         for a, b, c, normal in triangles:
             assert all(np.isfinite(v).all() for v in (a, b, c, normal)), f"non-finite mesh data: {name}"
 
-    print("PASS: walk/run/sprint convergence, restrained run gait, transitions, braking, turning, strafe and mesh data.")
+    print("PASS: walk/run/sprint, foot planting, transitions, turning, legacy mesh and unified anatomical surface.")
