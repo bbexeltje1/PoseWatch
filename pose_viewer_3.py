@@ -495,8 +495,8 @@ def solve_two_bone_ozz(
     return mid, soft_target
 
 
-# Run gait uses a shorter support window than walking to create a brief flight interval.
-# Late swing lifts the knee and recovers the heel; late stance rolls through toe-off.
+# Running keeps a substantial support phase; flight and toe-off are restrained for a grounded feel.
+# Smooth swing recovery avoids exaggerated knee snaps and excessive heel lift.
 def gait_subphase_curves(
     side_phase: float, stance: float, run_blend: float, sprint_blend: float
 ) -> Tuple[float, float, float, float, float]:
@@ -509,14 +509,14 @@ def gait_subphase_curves(
             + 0.08 * math.sin(math.pi * u) * (1.0 - u)
             - 0.06 * push * (run_blend + sprint_blend)
         )
-        load_dip = math.sin(math.pi * clamp(u / 0.45, 0.0, 1.0)) * (0.012 + 0.016 * run_blend)
-        ankle_lift_m = 0.085 - load_dip + push * (0.070 + 0.075 * sprint_blend)
-        swing_flex = 0.16 * push * (0.4 + 0.6 * run_blend)
+        load_dip = math.sin(math.pi * clamp(u / 0.45, 0.0, 1.0)) * (0.008 + 0.010 * run_blend)
+        ankle_lift_m = 0.055 - load_dip + push * (0.035 + 0.035 * sprint_blend)
+        swing_flex = 0.10 * push * (0.45 + 0.45 * run_blend)
         toe_off = push
         pitch_rad = (
-            (1.0 - smoothstep(0.0, 0.18, u)) * 0.24
-            - smoothstep(0.20, 0.55, u) * 0.06
-            - push * (0.56 + 0.24 * sprint_blend)
+            (1.0 - smoothstep(0.0, 0.18, u)) * 0.16
+            - smoothstep(0.20, 0.55, u) * 0.035
+            - push * (0.30 + 0.10 * sprint_blend)
         )
         return foot_fwd_norm, ankle_lift_m, swing_flex, toe_off, pitch_rad
 
@@ -524,19 +524,19 @@ def gait_subphase_curves(
     tuck_env = math.sin(math.pi * (u ** 0.72))
     drive_env = smoothstep(0.15, 0.85, u)
     foot_fwd_norm = cubic_hermite(-0.5, 0.5, -1.05, -0.82, u)
-    heel_raise = (0.08 + 0.09 * run_blend + 0.12 * sprint_blend) * math.sin(math.pi * (u ** 0.65))
-    knee_arc = (0.07 + 0.11 * run_blend + 0.14 * sprint_blend) * tuck_env
-    ankle_lift_m = 0.085 + heel_raise + knee_arc * 0.62
+    heel_raise = (0.045 + 0.055 * run_blend + 0.065 * sprint_blend) * math.sin(math.pi * (u ** 0.72))
+    knee_arc = (0.045 + 0.065 * run_blend + 0.075 * sprint_blend) * tuck_env
+    ankle_lift_m = 0.055 + heel_raise + knee_arc * 0.45
     swing_flex = clamp(
-        tuck_env * (0.76 + 0.28 * run_blend + 0.24 * sprint_blend) + 0.18 * drive_env,
+        tuck_env * (0.68 + 0.12 * run_blend + 0.10 * sprint_blend) + 0.10 * drive_env,
         0.0,
-        1.26,
+        1.0,
     )
     toe_off = max(0.0, 1.0 - u * 2.2)
     pitch_rad = (
-        (1.0 - smoothstep(0.0, 0.35, u)) * 0.20
-        + tuck_env * 0.22
-        + smoothstep(0.70, 1.0, u) * 0.19
+        (1.0 - smoothstep(0.0, 0.35, u)) * 0.12
+        + tuck_env * 0.12
+        + smoothstep(0.70, 1.0, u) * 0.10
     )
     return foot_fwd_norm, ankle_lift_m, swing_flex, toe_off, pitch_rad
 
@@ -724,12 +724,12 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         stumble_env = clamp(state.stumble_time / 1.4, 0.0, 1.0)
         stumble_impulse = math.sin(state.stumble_time * 7.5) * 0.16 * stumble_env
 
-    eff_stride = cfg.stride_length_m * (1.0 + 0.18 * run_blend + 0.36 * sprint_blend)
+    eff_stride = cfg.stride_length_m * (1.0 + 0.08 * run_blend + 0.16 * sprint_blend)
     min_walk_stance = 0.5 + 0.5 * cfg.double_support_fraction
     stance = clamp(
-        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.44)
-        + sprint_blend * 0.41,
-        0.32,
+        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.52)
+        + sprint_blend * 0.48,
+        0.38,
         0.82,
     )
     gait_phase = wrap_unit(_phase_override if _phase_freeze else state.distance_travelled / max(eff_stride, 0.1))
@@ -737,9 +737,9 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
     landing_dip = state.land_impact * 0.105
     pelvis_bob = (
-        math.cos(phase_angle * 2.0) * (0.016 + 0.016 * run_blend + 0.012 * sprint_blend)
-        + 0.016 * run_blend
-        + 0.022 * sprint_blend
+        math.cos(phase_angle * 2.0) * (0.010 + 0.008 * run_blend + 0.006 * sprint_blend)
+        + 0.008 * run_blend
+        + 0.012 * sprint_blend
     ) * gait_activity * (cfg.pelvis_bob_m / 0.032) - landing_dip
 
     yaw = state.facing_yaw
@@ -749,9 +749,9 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     relax_soft = 1.0 + state.relax_timer * 0.6
     max_lean = clamp(max(cfg.torso_lean_scale, 0.28), 0.28, 0.42)
     raw_lean = (
-        0.035 * gait_activity
-        + 0.13 * run_blend
-        + 0.19 * sprint_blend
+        0.025 * gait_activity
+        + 0.07 * run_blend
+        + 0.10 * sprint_blend
         + state.lean_spring
         + stumble_env * 0.18
         - air_blend * 0.05
@@ -763,7 +763,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     raw_side_lean = state.side_lean_spring - support_weight * 0.022 + stumble_impulse * 0.55
     torso_side_lean = soft_limit(raw_side_lean, 0.25, softness=0.28)
     torso_twist = (
-        math.sin(phase_angle) * (0.055 * gait_activity + 0.055 * run_blend + 0.075 * sprint_blend)
+        math.sin(phase_angle) * (0.035 * gait_activity + 0.030 * run_blend + 0.040 * sprint_blend)
         + clamp(state.turn_rate, -2.2, 2.2) * 0.055 * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
         + state.strafe_input * 0.045
         + stumble_impulse * 0.75
@@ -802,9 +802,9 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     clavicles, shoulders, elbows, wrists, hand_tips = [], [], [], [], []
 
     nbp_elbow = max(cfg.idle_elbow_flex, 0.16)
-    elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 1.18
-    elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 1.24
-    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.32 + sprint_blend * 0.38) * cfg.arm_swing_scale
+    elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 0.95
+    elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 1.02
+    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.25 + sprint_blend * 0.30) * cfg.arm_swing_scale
 
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
@@ -817,7 +817,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         )
         foot_fwd = stride * stance * foot_fwd_norm * gait_activity * (1.0 - 0.35 * air_blend)
         ankle_h = ankle_lift_m * step_scale if side_phase >= stance else ankle_lift_m
-        soft_pitch = soft_limit(pitch_target, 0.52, softness=0.22)
+        soft_pitch = soft_limit(pitch_target, 0.38, softness=0.24)
         foot_pitch.append(soft_pitch * (1.0 - 0.5 * air_blend) + 0.12 * air_blend)
 
         hip = pelvis + right * (sign * hip_offset) + forward * (-torso_twist * sign * 0.28)
@@ -827,8 +827,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         act_swing, act_toe = swing_flex * gait_activity, stance_toe_off * gait_activity
         foot_fwd = clamp(foot_fwd, -max_fwd_reach * (1.0 - 0.22 * act_swing - 0.10 * act_toe), max_fwd_reach)
 
-        flight_lift = (0.02 * run_blend + 0.04 * sprint_blend) * act_swing
-        heel_tuck = (0.04 * gait_activity + 0.07 * run_blend + 0.09 * sprint_blend) * act_swing
+        flight_lift = (0.01 * run_blend + 0.02 * sprint_blend) * act_swing
+        heel_tuck = (0.025 * gait_activity + 0.04 * run_blend + 0.05 * sprint_blend) * act_swing
         nbp_knee_lift = max(cfg.idle_knee_bend_bias, 0.0) * 0.09 * idle_factor
         air_tuck = air_blend * (0.14 + 0.04 * sign)
         ankle_h_eff = (
@@ -841,7 +841,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         lateral_step = state.strafe_input * 0.035 * math.sin(phase_angle + (math.pi if side else 0.0))
         req_ankle = feet + right * (sign * hip_offset + lateral_step) + forward * eff_foot_fwd + np.array([0.0, ankle_h_eff, 0.0])
         pole_dir = forward * (0.38 + 1.25 * act_swing + 0.20 * sprint_blend + 0.12 * idle_factor) + np.array([0.0, -0.14, 0.0])
-        ik_weight = clamp(0.24 + 0.76 * gait_activity + 0.25 * act_swing, 0.0, 1.0)
+        ik_weight = clamp(0.20 + 0.65 * gait_activity + 0.15 * act_swing, 0.0, 1.0)
         knee, ankle = solve_two_bone_ozz(
             root=hip,
             target=req_ankle,
@@ -957,20 +957,20 @@ def build_loft_triangles(
 
 
 def build_part_templates() -> Dict[str, Tuple[List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]], Tuple[float, float, float]]]:
-    limb = [(0.0, 0.72, 0.74), (0.25, 1.0, 1.0), (0.65, 0.94, 0.96), (1.0, 0.72, 0.74)]
-    torso = [(0.0, 0.52, 0.60), (0.45, 0.60, 0.70), (0.85, 0.98, 0.96), (1.0, 0.56, 0.64)]
-    pelvis = [(0.0, 0.66, 0.72), (0.35, 1.0, 1.0), (0.75, 0.80, 0.86), (1.0, 0.60, 0.68)]
-    head = [(0.0, 0.35, 0.42), (0.35, 0.82, 0.82), (0.72, 0.76, 0.77), (1.0, 0.22, 0.28)]
-    foot = [(0.0, 0.55, 0.32), (0.45, 0.58, 0.24), (0.80, 0.82, 0.35), (1.0, 0.25, 0.14)]
+    limb = [(0.0, 0.84, 0.86), (0.12, 0.94, 0.96), (0.32, 1.0, 1.0), (0.62, 0.96, 0.98), (0.88, 0.88, 0.90), (1.0, 0.82, 0.84)]
+    torso = [(0.0, 0.62, 0.66), (0.18, 0.70, 0.72), (0.42, 0.64, 0.72), (0.68, 0.78, 0.82), (0.88, 1.0, 0.96), (1.0, 0.76, 0.78)]
+    pelvis = [(0.0, 0.72, 0.76), (0.22, 0.94, 0.96), (0.48, 1.0, 1.0), (0.76, 0.86, 0.90), (1.0, 0.70, 0.74)]
+    head = [(0.0, 0.42, 0.48), (0.18, 0.72, 0.78), (0.52, 0.84, 0.86), (0.82, 0.70, 0.74), (1.0, 0.28, 0.34)]
+    foot = [(0.0, 0.48, 0.28), (0.22, 0.62, 0.26), (0.62, 0.78, 0.34), (0.86, 0.70, 0.30), (1.0, 0.32, 0.18)]
     return {
-        "Pelvis": (build_loft_triangles(pelvis, 14), (0.60, 0.64, 0.69)),
-        "Torso": (build_loft_triangles(torso, 16), (0.85, 0.87, 0.90)),
-        "Neck": (build_loft_triangles(limb, 12), (0.44, 0.48, 0.53)),
-        "Head": (build_loft_triangles(head, 16), (0.90, 0.92, 0.95)),
-        "UpperArm": (build_loft_triangles(limb, 12), (0.81, 0.84, 0.88)),
-        "Forearm": (build_loft_triangles(limb, 12), (0.76, 0.80, 0.84)),
-        "Thigh": (build_loft_triangles(limb, 14), (0.81, 0.84, 0.88)),
-        "Shin": (build_loft_triangles(limb, 14), (0.60, 0.64, 0.69)),
+        "Pelvis": (build_loft_triangles(pelvis, 20), (0.60, 0.64, 0.69)),
+        "Torso": (build_loft_triangles(torso, 24), (0.85, 0.87, 0.90)),
+        "Neck": (build_loft_triangles(limb, 20), (0.44, 0.48, 0.53)),
+        "Head": (build_loft_triangles(head, 24), (0.90, 0.92, 0.95)),
+        "UpperArm": (build_loft_triangles(limb, 20), (0.81, 0.84, 0.88)),
+        "Forearm": (build_loft_triangles(limb, 20), (0.76, 0.80, 0.84)),
+        "Thigh": (build_loft_triangles(limb, 20), (0.81, 0.84, 0.88)),
+        "Shin": (build_loft_triangles(limb, 20), (0.60, 0.64, 0.69)),
         "Foot": (build_loft_triangles(foot, 12), (0.50, 0.54, 0.59)),
     }
 
