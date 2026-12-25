@@ -64,7 +64,8 @@ The application opens a resizable 3D window. It needs a local desktop session an
 | 1 / 2 / 3 / 4 | Idle / Walk / Run / Sprint |
 | Space | Jump |
 | G | Toggle stumble impulse |
-| Q / E | Turn left / right |
+| Hold Q / E | Turn left / right with momentum-aware body banking |
+| Hold A / D | Strafe left / right while walking, running, or sprinting |
 | P | Pause / resume |
 | M | Toggle mesh |
 | W | Toggle wireframe |
