@@ -165,7 +165,7 @@ class ControllerConfig:
     jump_speed: float = 6.6
     jump_buffer_s: float = 0.12
     coyote_time_s: float = 0.10
-    turn_speed: float = 12.0
+    turn_speed: float = 2.2
 
 
 @dataclass
@@ -215,6 +215,8 @@ class ControllerState:
     lean_vel: float = 0.0
     side_lean_spring: float = 0.0
     side_lean_vel: float = 0.0
+    strafe_input: float = 0.0
+    turn_rate: float = 0.0
 
 
 @dataclass
@@ -609,6 +611,11 @@ def step_controller(
     has_move = walk or run or sprint
     target_speed = cfg.walk_speed if walk else (cfg.sprint_speed if sprint else (cfg.run_speed if run else 0.0))
     target_vel = (forward if has_move else np.zeros(3)) * target_speed
+    if has_move and abs(state.strafe_input) > 1e-4:
+        target_vel += right * (target_speed * 0.62 * clamp(state.strafe_input, -1.0, 1.0))
+        target_len = float(np.linalg.norm(target_vel))
+        if target_len > target_speed:
+            target_vel *= target_speed / target_len
 
     prev_vel = state.velocity.copy()
     horiz = np.array([state.velocity[0], 0.0, state.velocity[2]])
@@ -668,11 +675,19 @@ def step_controller(
     right = np.array([math.cos(yaw), 0.0, math.sin(yaw)], dtype=np.float64)
     fwd_acc = max(0.0, float(np.dot(state.acceleration, forward))) if state.grounded else 0.0
     lat_acc = float(np.dot(state.acceleration, right)) if state.grounded else 0.0
-    target_lean = clamp(fwd_acc / max(cfg.ground_accel, 1.0), 0.0, 1.0) * 0.06
-    target_side = clamp(lat_acc / max(cfg.ground_accel, 1.0), -1.0, 1.0) * 0.08
-    state.lean_spring, state.lean_vel = _step_spring(state.lean_spring, state.lean_vel, target_lean, 90.0, 16.0, dt)
+    signed_forward_accel = float(np.dot(state.acceleration, forward)) if state.grounded else 0.0
+    turn_bank = state.turn_rate * horiz_speed / max(cfg.gravity, 1.0)
+    target_lean = clamp(signed_forward_accel / max(cfg.ground_accel, 1.0), -1.0, 1.0) * 0.10
+    target_side = clamp(
+        (lat_acc / max(cfg.ground_accel, 1.0)) * 0.15
+        + state.strafe_input * 0.11
+        + turn_bank * 0.12,
+        -0.24,
+        0.24,
+    )
+    state.lean_spring, state.lean_vel = _step_spring(state.lean_spring, state.lean_vel, target_lean, 76.0, 15.0, dt)
     state.side_lean_spring, state.side_lean_vel = _step_spring(
-        state.side_lean_spring, state.side_lean_vel, target_side, 90.0, 16.0, dt
+        state.side_lean_spring, state.side_lean_vel, target_side, 76.0, 15.0, dt
     )
 
 
@@ -731,11 +746,11 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     right = np.array([math.cos(yaw), 0.0, math.sin(yaw)])
 
     relax_soft = 1.0 + state.relax_timer * 0.6
-    max_lean = clamp(max(cfg.torso_lean_scale, 0.24), 0.24, 0.34)
+    max_lean = clamp(max(cfg.torso_lean_scale, 0.28), 0.28, 0.42)
     raw_lean = (
-        0.04 * gait_activity
-        + 0.10 * run_blend
-        + 0.14 * sprint_blend
+        0.035 * gait_activity
+        + 0.13 * run_blend
+        + 0.19 * sprint_blend
         + state.lean_spring
         + stumble_env * 0.18
         - air_blend * 0.05
@@ -744,10 +759,12 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
     support_weight = math.cos(phase_angle) * gait_activity
     cog_shift = (-support_weight * 0.024) * (1.0 - 0.55 * air_blend)
-    raw_side_lean = state.side_lean_spring - support_weight * 0.015 + stumble_impulse * 0.55
-    torso_side_lean = soft_limit(raw_side_lean, 0.18, softness=0.28)
+    raw_side_lean = state.side_lean_spring - support_weight * 0.022 + stumble_impulse * 0.55
+    torso_side_lean = soft_limit(raw_side_lean, 0.25, softness=0.28)
     torso_twist = (
         math.sin(phase_angle) * (0.055 * gait_activity + 0.055 * run_blend + 0.075 * sprint_blend)
+        + clamp(state.turn_rate, -2.2, 2.2) * 0.055 * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
+        + state.strafe_input * 0.045
         + stumble_impulse * 0.75
     )
 
@@ -820,7 +837,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             - landing_dip * 0.45
         )
         eff_foot_fwd = foot_fwd - heel_tuck * 0.22
-        req_ankle = feet + right * (sign * hip_offset) + forward * eff_foot_fwd + np.array([0.0, ankle_h_eff, 0.0])
+        lateral_step = state.strafe_input * 0.035 * math.sin(phase_angle + (math.pi if side else 0.0))
+        req_ankle = feet + right * (sign * hip_offset + lateral_step) + forward * eff_foot_fwd + np.array([0.0, ankle_h_eff, 0.0])
         pole_dir = forward * (0.38 + 1.25 * act_swing + 0.20 * sprint_blend + 0.12 * idle_factor) + np.array([0.0, -0.14, 0.0])
         ik_weight = clamp(0.24 + 0.76 * gait_activity + 0.25 * act_swing, 0.0, 1.0)
         knee, ankle = solve_two_bone_ozz(
@@ -841,7 +859,11 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
         norm_travel = clamp(foot_fwd / max(stride * stance * 0.5, 1e-5), -1.0, 1.0)
         arm_dir = 1.0 if getattr(cfg, "arm_swing_invert", True) else -1.0
-        arm_swing = arm_dir * norm_travel * arm_amp * gait_activity
+        arm_swing = (
+            arm_dir * norm_travel * arm_amp * gait_activity
+            - clamp(state.turn_rate, -2.2, 2.2) * 0.025 * sign * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
+            - state.strafe_input * 0.035 * sign
+        )
 
         # Collarbone (clavicle) protraction & lift before shoulder IK
         clav_fwd = arm_swing * 0.18 + 0.014 * sprint_blend * gait_activity
@@ -1431,8 +1453,7 @@ def main() -> None:
                 elif event.key == pygame.K_s: show_skel = not show_skel
                 elif event.key == pygame.K_c: show_caps = not show_caps
                 elif event.key == pygame.K_h: show_hud = not show_hud
-                elif event.key == pygame.K_q: state.facing_yaw = wrap_angle(state.facing_yaw - 0.15)
-                elif event.key == pygame.K_e: state.facing_yaw = wrap_angle(state.facing_yaw + 0.15)
+                elif event.key in (pygame.K_q, pygame.K_e): pass  # Continuous turn input is handled below.
                 elif event.key == pygame.K_F9:
                     try:
                         export_pose_files(ctrl_cfg, pose_cfg, cpp_text)
@@ -1463,7 +1484,12 @@ def main() -> None:
                             if pose_cfg.show_caps_override is not None:
                                 show_caps = pose_cfg.show_caps_override
 
+        keys = pygame.key.get_pressed()
+        state.strafe_input = float(bool(keys[pygame.K_d])) - float(bool(keys[pygame.K_a]))
+        turn_input = float(bool(keys[pygame.K_e])) - float(bool(keys[pygame.K_q]))
+        state.turn_rate = turn_input * min(ctrl_cfg.turn_speed, 2.2)
         if playing:
+            state.facing_yaw = wrap_angle(state.facing_yaw + state.turn_rate * dt)
             step_controller(state, ctrl_cfg, modes[mode_idx], None, dt, jump_queued)
             jump_queued = False
 
@@ -1575,11 +1601,11 @@ def main() -> None:
             stumble_txt = "STUMBLE:ON" if state.stumble_active else "STUMBLE:OFF"
             hud_lines = [
                 ("CONTROLS [H to hide]", (145, 205, 255)),
-                ("1/2/3/4 : Idle / Walk / Run / Sprint", (232, 236, 242)),
+                ("1/2/3/4 : Idle / Walk / Run / Sprint | A/D : Strafe", (232, 236, 242)),
                 ("T / [/] : Freeze & Scrub Phase | G : Stumble", (232, 236, 242)),
                 ("Shift+LMB Drag : Move Joint (Green)", (232, 236, 242)),
                 ("Shift+Wheel : Depth | Bksp : Clear", (232, 236, 242)),
-                ("Space/P/Q/E/R : Jump/Pause/Yaw/Reset", (232, 236, 242)),
+                ("Space/P/Q/E/R : Jump/Pause/Turn/Reset", (232, 236, 242)),
                 ("M/W/S/C/L/F9 : Layers / C++ / Export", (232, 236, 242)),
                 (
                     f"Mode: {modes[mode_idx]} ({speed_h:.2f} m/s) | {phase_txt} | {stumble_txt}",
