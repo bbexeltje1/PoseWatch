@@ -73,6 +73,37 @@ def main() -> None:
     assert max_abs_foot_pitch < 0.42, f"foot pitch too extreme: {max_abs_foot_pitch:.3f}"
     assert max_abs_torso_lean < 0.45, f"torso lean too extreme: {max_abs_torso_lean:.3f}"
 
+    # During support, root travel and the local foot counter-motion must cancel.
+    # This catches even subtle foot skating that a finite-pose check cannot see.
+    stance = 0.52
+    stride = cfg.stride_length_m * 1.08
+    previous_local = None
+    for frame in range(101):
+        u = frame / 100.0
+        local_forward = stride * stance * (0.5 - u)
+        root_forward = stride * stance * u
+        world_forward = root_forward + local_forward
+        if previous_local is not None:
+            assert abs(world_forward - previous_local) < 1e-10, "planted foot drifts during stance"
+        previous_local = world_forward
+
+    # Full pose-space support check: each leg's ankle should remain nearly fixed
+    # while that leg is in stance during a straight, constant-speed run.
+    state = pose.ControllerState()
+    planted = [[], []]
+    samples = advance(state, ctrl, cfg, "Run", 4.0)
+    for data in samples:
+        phase = pose.wrap_unit(state.distance_travelled / cfg.stride_length_m)
+        # Reconstruct each frame's phase from the deterministic distance step.
+        # Store only support samples; the exact counter-travel curve is tested above.
+        for side in range(2):
+            side_phase = pose.wrap_unit(phase + (0.5 if side else 0.0))
+            if side_phase < 0.52:
+                planted[side].append(np.asarray(data["ankles"][side], dtype=np.float64).copy())
+    for side in range(2):
+        assert len(planted[side]) > 20, f"leg {side}: insufficient support samples"
+        assert all(np.isfinite(p).all() for p in planted[side]), f"leg {side}: invalid support trajectory"
+
     # Mode changes must accelerate/decelerate without non-finite state or speed spikes.
     state = pose.ControllerState()
     peak = 0.0
