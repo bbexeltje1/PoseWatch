@@ -91,6 +91,7 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
     root = state.position.copy()
     focal = 570.0
     camera_distance = 7.15
+    target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
     triangles = []
 
     for part_name, bone_name in BINDINGS:
@@ -112,7 +113,7 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
             points = []
             for px, py, pz in camera:
                 z = pz + camera_distance
-                points.append((cx + focal * px / z, ground_y - focal * (py - 0.92) / z))
+                points.append((cx + focal * px / z, ground_y - focal * (py - target_up) / z))
             avg_depth = float(np.mean(depth))
             n_world = matrix[:3, :3] @ np.asarray(normal, dtype=np.float64)
             color = shade(tuple(int(v * 255) for v in base_color), n_world, accent)
