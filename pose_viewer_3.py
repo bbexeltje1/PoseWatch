@@ -515,7 +515,7 @@ def gait_subphase_curves(
         pitch_rad = (
             (1.0 - smoothstep(0.0, 0.18, u)) * 0.16
             - smoothstep(0.20, 0.55, u) * 0.035
-            - push * (0.30 + 0.10 * sprint_blend)
+            - push * (0.30 + 0.075 * sprint_blend)
         )
         return foot_fwd_norm, ankle_lift_m, swing_flex, toe_off, pitch_rad
 
@@ -736,7 +736,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
     landing_dip = state.land_impact * 0.105
     pelvis_bob = (
-        math.cos(phase_angle * 2.0) * (0.010 + 0.008 * run_blend + 0.006 * sprint_blend)
+        math.cos(phase_angle * 2.0) * (0.010 + 0.008 * run_blend + 0.004 * sprint_blend)
         + 0.008 * run_blend
         + 0.012 * sprint_blend
     ) * gait_activity * (cfg.pelvis_bob_m / 0.032) - landing_dip
@@ -762,7 +762,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     raw_side_lean = state.side_lean_spring - support_weight * 0.026 + stumble_impulse * 0.55
     torso_side_lean = soft_limit(raw_side_lean, 0.25, softness=0.28)
     torso_twist = (
-        math.sin(phase_angle) * (0.035 * gait_activity + 0.030 * run_blend + 0.040 * sprint_blend)
+        math.sin(phase_angle) * (0.035 * gait_activity + 0.030 * run_blend + 0.030 * sprint_blend)
         + clamp(state.turn_rate, -2.2, 2.2) * 0.055 * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
         + state.strafe_input * 0.045
         + stumble_impulse * 0.75
@@ -795,15 +795,15 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     upper_leg, lower_leg = 0.50, 0.49 * cfg.knee_flex_scale
     upper_arm, lower_arm = 0.34, 0.32 * cfg.elbow_flex_scale
     stride = eff_stride * cfg.leg_stride_scale
-    step_scale = 0.85 + 0.10 * run_blend + 0.08 * sprint_blend
+    step_scale = 0.85 + 0.10 * run_blend + 0.04 * sprint_blend
 
     hips, knees, ankles, toes, foot_pitch = [], [], [], [], []
     clavicles, shoulders, elbows, wrists, hand_tips = [], [], [], [], []
 
     nbp_elbow = max(cfg.idle_elbow_flex, 0.16)
-    elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 0.95
-    elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 1.02
-    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.25 + sprint_blend * 0.30) * cfg.arm_swing_scale
+    elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 0.90
+    elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 0.94
+    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.23 + sprint_blend * 0.25) * cfg.arm_swing_scale
 
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
