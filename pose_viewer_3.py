@@ -523,11 +523,11 @@ def gait_subphase_curves(
     tuck_env = math.sin(math.pi * (u ** 0.72))
     drive_env = smoothstep(0.15, 0.85, u)
     foot_fwd_norm = cubic_hermite(-0.5, 0.5, -1.05, -0.82, u)
-    heel_raise = (0.045 + 0.055 * run_blend + 0.065 * sprint_blend) * math.sin(math.pi * (u ** 0.72))
-    knee_arc = (0.045 + 0.065 * run_blend + 0.075 * sprint_blend) * tuck_env
+    heel_raise = (0.045 + 0.070 * run_blend + 0.085 * sprint_blend) * math.sin(math.pi * (u ** 0.72))
+    knee_arc = (0.045 + 0.105 * run_blend + 0.135 * sprint_blend) * tuck_env
     ankle_lift_m = 0.055 + heel_raise + knee_arc * 0.45
     swing_flex = clamp(
-        tuck_env * (0.68 + 0.12 * run_blend + 0.10 * sprint_blend) + 0.10 * drive_env,
+        tuck_env * (0.68 + 0.16 * run_blend + 0.14 * sprint_blend) + 0.10 * drive_env,
         0.0,
         1.0,
     )
@@ -736,9 +736,9 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
     landing_dip = state.land_impact * 0.105
     pelvis_bob = (
-        math.cos(phase_angle * 2.0) * (0.010 + 0.008 * run_blend + 0.004 * sprint_blend)
-        + 0.008 * run_blend
-        + 0.012 * sprint_blend
+        math.cos(phase_angle * 2.0) * (0.010 + 0.012 * run_blend + 0.006 * sprint_blend)
+        + 0.012 * run_blend
+        + 0.016 * sprint_blend
     ) * gait_activity * (cfg.pelvis_bob_m / 0.032) - landing_dip
 
     yaw = state.facing_yaw
@@ -749,8 +749,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     max_lean = clamp(max(cfg.torso_lean_scale, 0.28), 0.28, 0.42)
     raw_lean = (
         0.025 * gait_activity
-        + 0.07 * run_blend
-        + 0.10 * sprint_blend
+        + 0.085 * run_blend
+        + 0.12 * sprint_blend
         + state.lean_spring
         + stumble_env * 0.18
         - air_blend * 0.05
@@ -762,7 +762,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     raw_side_lean = state.side_lean_spring - support_weight * 0.026 + stumble_impulse * 0.55
     torso_side_lean = soft_limit(raw_side_lean, 0.25, softness=0.28)
     torso_twist = (
-        math.sin(phase_angle) * (0.035 * gait_activity + 0.030 * run_blend + 0.030 * sprint_blend)
+        math.sin(phase_angle) * (0.050 * gait_activity + 0.045 * run_blend + 0.050 * sprint_blend)
         + clamp(state.turn_rate, -2.2, 2.2) * 0.055 * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
         + state.strafe_input * 0.045
         + stumble_impulse * 0.75
@@ -803,7 +803,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     nbp_elbow = max(cfg.idle_elbow_flex, 0.16)
     elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 0.90
     elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 0.94
-    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.23 + sprint_blend * 0.25) * cfg.arm_swing_scale
+    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.27 + sprint_blend * 0.29) * cfg.arm_swing_scale
 
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
