@@ -607,6 +607,7 @@ def step_controller(
 
     yaw = state.facing_yaw
     forward = np.array([math.sin(yaw), 0.0, -math.cos(yaw)], dtype=np.float64)
+    right = np.array([math.cos(yaw), 0.0, math.sin(yaw)], dtype=np.float64)
     walk, run, sprint = mode == "Walk", mode == "Run", mode == "Sprint"
     has_move = walk or run or sprint
     target_speed = cfg.walk_speed if walk else (cfg.sprint_speed if sprint else (cfg.run_speed if run else 0.0))
