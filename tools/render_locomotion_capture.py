@@ -173,7 +173,7 @@ def render():
             draw.text((x0 + 66, y0 + 32), name, font=LABEL, fill=(12, 18, 26), anchor="mm")
             draw.text((x0 + panel_w - 18, y0 + 32), description,
                       font=SMALL, fill=MUTED, anchor="rm")
-            render_mesh(draw, states[name], poses[name], templates,
+            render_mesh(draw, states[name], poses[name],
                         (x0 + 12, y0 + 56, x0 + panel_w - 12, y0 + panel_h - 12), accent)
             speed = float(np.linalg.norm(states[name].velocity[[0, 2]]))
             draw.text((x0 + 24, y0 + panel_h - 26), f"{speed:0.2f} m/s",
