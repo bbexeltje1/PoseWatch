@@ -5,19 +5,27 @@ These animated comparisons are generated from the same `step_controller`,
 interactive PoseWatch viewer. The capture renderer is headless; it does not
 launch or emulate the interactive OpenGL window.
 
-## Improved running mechanics
+## Capture versioning
 
-The current procedural run tune increases late-stance toe-off, swing-phase heel recovery,
-knee flexion and sprint arm drive. The head now counter-rotates against torso twist
-for better visual stabilization. A deterministic gait sanity check runs before capture generation.
+Every generated GIF displays its capture version in the top-right corner.
+The renderer writes both a stable latest filename and a versioned filename,
+so older iterations remain directly comparable.
+
+- Current capture version: **v0.2**
+- To create a new iteration, increment `CAPTURE_VERSION` in
+  `tools/render_locomotion_capture.py` (for example, v0.2 → v0.3) whenever
+  animation, mesh/rig, camera, or capture layout changes.
+- The GitHub Actions workflow runs the gait checks, renders the GIF, and
+  commits both the latest links and versioned files.
 
 ## Four-gait comparison
 
 ![Idle, walk, run and sprint character mesh comparison](four-gait-comparison.gif)
 
-Open [four-gait-comparison.gif](four-gait-comparison.gif) for the looping
-comparison, or [four-gait-comparison-preview.png](four-gait-comparison-preview.png)
-for a still frame.
+- [Latest GIF](four-gait-comparison.gif)
+- [Versioned v0.2 GIF](four-gait-comparison-v0.2.gif)
+- [Latest preview](four-gait-comparison-preview.png)
+- [Versioned v0.2 preview](four-gait-comparison-v0.2-preview.png)
 
 ## Earlier skeleton diagnostic
 
