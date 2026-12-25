@@ -946,8 +946,8 @@ def build_loft_triangles(
             sj = (si + 1) % segments
             for ids in ((r0[si], r1[si], r1[sj], n0[si], n1[si], n1[sj]),
                         (r0[si], r1[sj], r0[sj], n0[si], n1[sj], n0[sj])):
-                a, b, c, na, nb, nc = ids
-                tris.append((a, b, c, (na + nb + nc) / 3.0))
+                va, vb, vc, na, nb, nc = ids
+                tris.append((va, vb, vc, (na + nb + nc) / 3.0))
 
     bot_c = np.array([0.0, -0.5, 0.0], dtype=np.float32)
     top_c = np.array([0.0, 0.5, 0.0], dtype=np.float32)
