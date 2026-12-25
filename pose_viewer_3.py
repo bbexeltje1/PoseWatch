@@ -673,8 +673,6 @@ def step_controller(
     state.walking = has_move and walk and horiz_speed > 0.1
     state.sprinting = has_move and sprint and horiz_speed > cfg.run_speed + 0.2
 
-    right = np.array([math.cos(yaw), 0.0, math.sin(yaw)], dtype=np.float64)
-    fwd_acc = max(0.0, float(np.dot(state.acceleration, forward))) if state.grounded else 0.0
     lat_acc = float(np.dot(state.acceleration, right)) if state.grounded else 0.0
     signed_forward_accel = float(np.dot(state.acceleration, forward)) if state.grounded else 0.0
     turn_bank = state.turn_rate * horiz_speed / max(cfg.gravity, 1.0)
