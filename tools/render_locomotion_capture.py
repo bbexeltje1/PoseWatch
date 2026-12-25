@@ -19,7 +19,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 24, 120
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.4"
+CAPTURE_VERSION = "v0.5"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -87,12 +87,13 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
     cx, ground_y = (x0 + x1) // 2, y1 - 92
     # Ground reference and a soft contact shadow keep foot placement readable.
     draw.line((x0 + 34, ground_y, x1 - 34, ground_y), fill=GRID, width=2)
-    draw.ellipse((cx - 105, ground_y - 7, cx + 105, ground_y + 10), fill=(8, 12, 18))
+    draw.ellipse((cx - 74, ground_y - 5, cx + 74, ground_y + 8), fill=(12, 18, 27))
+    draw.ellipse((cx - 52, ground_y - 3, cx + 52, ground_y + 5), fill=(9, 14, 22))
 
     mats = pose.build_bone_transforms(pose_data, state.facing_yaw, 0.050)
     root = state.position.copy()
-    focal = 710.0
-    camera_distance = 6.3
+    focal = 880.0
+    camera_distance = 5.9
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
     triangles = []
 
