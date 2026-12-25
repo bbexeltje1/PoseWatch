@@ -19,7 +19,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 24, 120
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.7"
+CAPTURE_VERSION = "v0.8"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
