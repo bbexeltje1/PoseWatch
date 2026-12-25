@@ -508,13 +508,13 @@ def gait_subphase_curves(
             - 0.06 * push * (run_blend + sprint_blend)
         )
         load_dip = math.sin(math.pi * clamp(u / 0.45, 0.0, 1.0)) * (0.012 + 0.016 * run_blend)
-        ankle_lift_m = 0.085 - load_dip + push * (0.055 + 0.055 * sprint_blend)
+        ankle_lift_m = 0.085 - load_dip + push * (0.070 + 0.075 * sprint_blend)
         swing_flex = 0.16 * push * (0.4 + 0.6 * run_blend)
         toe_off = push
         pitch_rad = (
             (1.0 - smoothstep(0.0, 0.18, u)) * 0.24
             - smoothstep(0.20, 0.55, u) * 0.06
-            - push * (0.48 + 0.20 * sprint_blend)
+            - push * (0.56 + 0.24 * sprint_blend)
         )
         return foot_fwd_norm, ankle_lift_m, swing_flex, toe_off, pitch_rad
 
@@ -522,19 +522,19 @@ def gait_subphase_curves(
     tuck_env = math.sin(math.pi * (u ** 0.72))
     drive_env = smoothstep(0.15, 0.85, u)
     foot_fwd_norm = cubic_hermite(-0.5, 0.5, -1.05, -0.82, u)
-    heel_raise = (0.08 + 0.07 * run_blend + 0.09 * sprint_blend) * math.sin(math.pi * (u ** 0.65))
-    knee_arc = (0.07 + 0.08 * run_blend + 0.10 * sprint_blend) * tuck_env
-    ankle_lift_m = 0.085 + heel_raise + knee_arc * 0.52
+    heel_raise = (0.08 + 0.09 * run_blend + 0.12 * sprint_blend) * math.sin(math.pi * (u ** 0.65))
+    knee_arc = (0.07 + 0.11 * run_blend + 0.14 * sprint_blend) * tuck_env
+    ankle_lift_m = 0.085 + heel_raise + knee_arc * 0.62
     swing_flex = clamp(
-        tuck_env * (0.72 + 0.22 * run_blend + 0.18 * sprint_blend) + 0.16 * drive_env,
+        tuck_env * (0.76 + 0.28 * run_blend + 0.24 * sprint_blend) + 0.18 * drive_env,
         0.0,
         1.26,
     )
     toe_off = max(0.0, 1.0 - u * 2.2)
     pitch_rad = (
         (1.0 - smoothstep(0.0, 0.35, u)) * 0.20
-        + tuck_env * 0.18
-        + smoothstep(0.70, 1.0, u) * 0.14
+        + tuck_env * 0.22
+        + smoothstep(0.70, 1.0, u) * 0.19
     )
     return foot_fwd_norm, ankle_lift_m, swing_flex, toe_off, pitch_rad
 
@@ -725,8 +725,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     eff_stride = cfg.stride_length_m * (1.0 + 0.18 * run_blend + 0.36 * sprint_blend)
     min_walk_stance = 0.5 + 0.5 * cfg.double_support_fraction
     stance = clamp(
-        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.46)
-        + sprint_blend * 0.45,
+        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.44)
+        + sprint_blend * 0.41,
         0.32,
         0.82,
     )
@@ -802,7 +802,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     nbp_elbow = max(cfg.idle_elbow_flex, 0.16)
     elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 1.18
     elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 1.24
-    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.30 + sprint_blend * 0.20) * cfg.arm_swing_scale
+    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.32 + sprint_blend * 0.38) * cfg.arm_swing_scale
 
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
@@ -991,7 +991,7 @@ def build_bone_transforms(pose: Dict[str, object], yaw: float, forearm_rz: float
     pelvis_rot = rot_yaw @ rot_axis_angle(np.array([0.0, 1.0, 0.0]), -pose["torso_twist"] * 0.35)
     head_rot = (
         rot_yaw
-        @ rot_axis_angle(np.array([0.0, 1.0, 0.0]), pose["torso_twist"] * 0.45)
+        @ rot_axis_angle(np.array([0.0, 1.0, 0.0]), -pose["torso_twist"] * 0.30)
         @ rot_axis_angle(np.array([1.0, 0.0, 0.0]), -pose["torso_lean"] * 0.55)
     )
 
