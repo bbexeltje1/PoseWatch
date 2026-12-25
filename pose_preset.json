@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "controller": {
+    "radiusMeters": 0.34,
+    "standingHeightMeters": 1.82,
+    "walkSpeedMetersPerSecond": 2.1,
+    "runSpeedMetersPerSecond": 4.2,
+    "sprintSpeedMetersPerSecond": 6.2
+  },
+  "pose": {
+    "strideLengthMeters": 1.35,
+    "stepHeightMeters": 0.18,
+    "torsoLeanScale": 0.248,
+    "armSwingScale": 0.82,
+    "pelvisBobMeters": 0.028,
+    "idlePelvisLiftMeters": 0.025,
+    "idleKneeBendBias": -0.35,
+    "idleElbowFlex": 0.12,
+    "kneePoleSide": -0.35,
+    "armSwingInvert": true,
+    "flipArms": false,
+    "handTipForearmFraction": 0.36,
+    "handTipForwardOffsetMeters": 0.0,
+    "forearmBoneRadiusZ": 0.05
+  }
+}
