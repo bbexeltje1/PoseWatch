@@ -19,7 +19,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 24, 120
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.8"
+CAPTURE_VERSION = "v0.9"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -53,6 +53,12 @@ BINDINGS = [
     ("UpperArm", "RightUpperArm"), ("Forearm", "RightForearm"),
     ("Thigh", "LeftThigh"), ("Shin", "LeftShin"), ("Foot", "LeftFoot"),
     ("Thigh", "RightThigh"), ("Shin", "RightShin"), ("Foot", "RightFoot"),
+    ("Joint", "LeftShoulderJoint"), ("Joint", "RightShoulderJoint"),
+    ("Joint", "LeftElbowJoint"), ("Joint", "RightElbowJoint"),
+    ("Joint", "LeftWristJoint"), ("Joint", "RightWristJoint"),
+    ("Joint", "LeftHipJoint"), ("Joint", "RightHipJoint"),
+    ("Joint", "LeftKneeJoint"), ("Joint", "RightKneeJoint"),
+    ("Joint", "LeftAnkleJoint"), ("Joint", "RightAnkleJoint"),
 ]
 
 
