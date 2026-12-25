@@ -89,8 +89,8 @@ def render_mesh(draw, state, pose_data, templates, panel_box, accent):
 
     mats = pose.build_bone_transforms(pose_data, state.facing_yaw, 0.050)
     root = state.position.copy()
-    focal = 570.0
-    camera_distance = 7.15
+    focal = 710.0
+    camera_distance = 6.3
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
     triangles = []
 
@@ -150,7 +150,7 @@ def render():
         draw = ImageDraw.Draw(image)
         draw.text((WIDTH // 2, 34), "POSEWATCH  /  FOOTBALL LOCOMOTION LAB",
                   font=TITLE, fill=TEXT, anchor="mm")
-        draw.text((WIDTH // 2, 67), "Same controller • same procedural pose • actual PoseWatch character meshes",
+        draw.text((WIDTH // 2, 67), "Closer character framing • smoother gait • refined connected loft meshes",
                   font=SMALL, fill=MUTED, anchor="mm")
 
         margin_x, gap_x, top, gap_y = 34, 24, 100, 24
