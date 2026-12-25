@@ -504,11 +504,10 @@ def gait_subphase_curves(
     if side_phase < stance:
         u = side_phase / max(stance, 1e-5)
         push = smoothstep(0.56, 1.0, u)
-        foot_fwd_norm = (
-            (0.5 - u)
-            + 0.08 * math.sin(math.pi * u) * (1.0 - u)
-            - 0.06 * push * (run_blend + sprint_blend)
-        )
+        # Exact linear counter-travel keeps the foot's world-space position
+        # fixed for the full support interval. The previous sinusoidal/drive
+        # offsets made the planted foot creep relative to the ground.
+        foot_fwd_norm = 0.5 - u
         load_dip = math.sin(math.pi * clamp(u / 0.45, 0.0, 1.0)) * (0.008 + 0.010 * run_blend)
         ankle_lift_m = 0.055 - load_dip + push * (0.035 + 0.035 * sprint_blend)
         swing_flex = 0.10 * push * (0.45 + 0.45 * run_blend)
@@ -759,8 +758,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     torso_lean = soft_limit(raw_lean, max_lean * relax_soft, softness=0.25)
 
     support_weight = math.cos(phase_angle) * gait_activity
-    cog_shift = (-support_weight * 0.024) * (1.0 - 0.55 * air_blend)
-    raw_side_lean = state.side_lean_spring - support_weight * 0.022 + stumble_impulse * 0.55
+    cog_shift = (-support_weight * 0.030) * (1.0 - 0.55 * air_blend)
+    raw_side_lean = state.side_lean_spring - support_weight * 0.026 + stumble_impulse * 0.55
     torso_side_lean = soft_limit(raw_side_lean, 0.25, softness=0.28)
     torso_twist = (
         math.sin(phase_angle) * (0.035 * gait_activity + 0.030 * run_blend + 0.040 * sprint_blend)
