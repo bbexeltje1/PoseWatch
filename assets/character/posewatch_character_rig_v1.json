@@ -1,0 +1,48 @@
+{
+  "schema": "posewatch.character.v1",
+  "units": "metres",
+  "coordinate_system": { "handedness": "right", "up": "+Y", "forward": "-Z", "root": "ground_center" },
+  "standing_height_m": 1.82,
+  "mesh": {
+    "generation": "smooth_union_anatomical_sdf",
+    "reference_implementation": "tools/procedural_body.py",
+    "surface_level": 0.0,
+    "smooth_union_radius_m": 0.055,
+    "runtime_contract": "Generate one continuous indexed surface from the named anatomical volumes; do not render body parts as independent hard-edged primitives."
+  },
+  "skeleton": [
+    {"name":"root","parent":null,"role":"ground_root"},
+    {"name":"pelvis","parent":"root","role":"pelvis"},
+    {"name":"spine_01","parent":"pelvis","role":"lower_spine"},
+    {"name":"spine_02","parent":"spine_01","role":"upper_spine"},
+    {"name":"chest","parent":"spine_02","role":"chest"},
+    {"name":"neck","parent":"chest","role":"neck"},
+    {"name":"head","parent":"neck","role":"head"},
+    {"name":"clavicle_l","parent":"chest","role":"clavicle"},
+    {"name":"shoulder_l","parent":"clavicle_l","role":"shoulder"},
+    {"name":"elbow_l","parent":"shoulder_l","role":"elbow"},
+    {"name":"wrist_l","parent":"elbow_l","role":"wrist"},
+    {"name":"hand_l","parent":"wrist_l","role":"hand"},
+    {"name":"clavicle_r","parent":"chest","role":"clavicle"},
+    {"name":"shoulder_r","parent":"clavicle_r","role":"shoulder"},
+    {"name":"elbow_r","parent":"shoulder_r","role":"elbow"},
+    {"name":"wrist_r","parent":"elbow_r","role":"wrist"},
+    {"name":"hand_r","parent":"wrist_r","role":"hand"},
+    {"name":"hip_l","parent":"pelvis","role":"hip"},
+    {"name":"knee_l","parent":"hip_l","role":"knee"},
+    {"name":"ankle_l","parent":"knee_l","role":"ankle"},
+    {"name":"toe_l","parent":"ankle_l","role":"toe"},
+    {"name":"hip_r","parent":"pelvis","role":"hip"},
+    {"name":"knee_r","parent":"hip_r","role":"knee"},
+    {"name":"ankle_r","parent":"knee_r","role":"ankle"},
+    {"name":"toe_r","parent":"ankle_r","role":"toe"}
+  ],
+  "motion_states": ["idle", "walk", "run", "sprint"],
+  "port_requirements": [
+    "Use double-precision world/root transforms and float local mesh data where appropriate.",
+    "Keep animation curves and skeleton independent from mesh generation.",
+    "Use the same smooth-union anatomical volume dimensions as the Python reference.",
+    "Emit indexed vertices with normals; support GPU compute or CPU meshing in native C++.",
+    "Preserve planted-foot constraints and the existing pose-space joint naming."
+  ]
+}
