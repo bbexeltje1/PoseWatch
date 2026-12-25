@@ -18,7 +18,7 @@ from procedural_body import build_body_surface
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.17"
+CAPTURE_VERSION = "v0.18"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -83,8 +83,16 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
 
     # One marching-cubes surface fuses the anatomical volumes into a continuous
     # character. The pose skeleton remains the animation source of truth.
-    body = build_body_surface(pose_data, resolution=(28, 60, 24))
-    vertices = body.vertices.astype(np.float64) - state.position
+    def to_root_local(value):
+        if isinstance(value, np.ndarray) and value.shape == (3,):
+            return value.astype(np.float64) - state.position
+        if isinstance(value, list):
+            return [to_root_local(item) for item in value]
+        return value
+
+    local_pose = {key: to_root_local(value) for key, value in pose_data.items()}
+    body = build_body_surface(local_pose, resolution=(28, 60, 24))
+    vertices = body.vertices.astype(np.float64)
     normals = body.normals.astype(np.float64)
     faces = body.faces
     focal, camera_distance = 1040.0, 5.35
