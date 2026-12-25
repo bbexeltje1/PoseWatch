@@ -182,7 +182,7 @@ class GaitProfile:
     step_height_scale: float = 0.85
     knee_lift_scale: float = 1.0
     arm_swing_scale: float = 1.0
-    elbow_flex_offset_radians: float = 0.22
+    elbow_flex_radians: float = 0.44
     torso_lean_scale: float = 1.0
     torso_twist_scale: float = 1.0
     pelvis_bob_scale: float = 1.0
@@ -193,21 +193,21 @@ class GaitProfile:
 def default_gait_profiles() -> Dict[str, GaitProfile]:
     """Return defaults that reproduce the viewer's original gait tuning."""
     return {
-        "idle": GaitProfile(elbow_flex_offset_radians=0.06),
+        "idle": GaitProfile(elbow_flex_radians=0.22),
         "walk": GaitProfile(),
         "run": GaitProfile(
             stride_scale=1.18,
             stance_scale=0.46 / 0.62,
             step_height_scale=0.95,
             arm_swing_scale=0.30 / 0.18,
-            elbow_flex_offset_radians=1.02,
+            elbow_flex_radians=1.18,
         ),
         "sprint": GaitProfile(
             stride_scale=1.54,
             stance_scale=0.45 / 0.62,
             step_height_scale=1.03,
             arm_swing_scale=0.50 / 0.18,
-            elbow_flex_offset_radians=1.08,
+            elbow_flex_radians=1.24,
         ),
     }
 
@@ -863,8 +863,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     hips, knees, ankles, toes, foot_pitch = [], [], [], [], []
     clavicles, shoulders, elbows, wrists, hand_tips = [], [], [], [], []
 
-    elbow_base = max(cfg.idle_elbow_flex, 0.16)
-    elbow_flex = elbow_base + profile.elbow_flex_offset_radians * gait_activity
+    elbow_flex = cfg.idle_elbow_flex + (profile.elbow_flex_radians - cfg.idle_elbow_flex) * gait_activity
     arm_amp = 0.18 * profile.arm_swing_scale * cfg.arm_swing_scale
     base_step_scale = cfg.step_height_m / 0.18
 
@@ -1336,7 +1335,7 @@ def build_preset_payload(ctrl_cfg: ControllerConfig, pose_cfg: PoseConfig) -> Di
                     "stepHeightScale": profile.step_height_scale,
                     "kneeLiftScale": profile.knee_lift_scale,
                     "armSwingScale": profile.arm_swing_scale,
-                    "elbowFlexOffsetRadians": profile.elbow_flex_offset_radians,
+                    "elbowFlexRadians": profile.elbow_flex_radians,
                     "torsoLeanScale": profile.torso_lean_scale,
                     "torsoTwistScale": profile.torso_twist_scale,
                     "pelvisBobScale": profile.pelvis_bob_scale,
@@ -1416,7 +1415,7 @@ def load_preset_if_present(ctrl_cfg: ControllerConfig, pose_cfg: PoseConfig) -> 
         "stepHeightScale": ("step_height_scale", 0.0, 3.0),
         "kneeLiftScale": ("knee_lift_scale", 0.0, 4.0),
         "armSwingScale": ("arm_swing_scale", 0.0, 4.0),
-        "elbowFlexOffsetRadians": ("elbow_flex_offset_radians", -1.0, 2.5),
+        "elbowFlexRadians": ("elbow_flex_radians", -1.0, 2.5),
         "torsoLeanScale": ("torso_lean_scale", 0.0, 3.0),
         "torsoTwistScale": ("torso_twist_scale", 0.0, 3.0),
         "pelvisBobScale": ("pelvis_bob_scale", 0.0, 3.0),
