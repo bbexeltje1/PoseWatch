@@ -9,6 +9,56 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from skimage.measure import marching_cubes
+
+
+def _capsule_field(x, y, z, a, b, radius):
+    ab = b - a
+    denom = max(float(np.dot(ab, ab)), 1.0e-8)
+    t = np.clip(((x-a[0])*ab[0] + (y-a[1])*ab[1] + (z-a[2])*ab[2]) / denom, 0.0, 1.0)
+    dx, dy, dz = x-(a[0]+t*ab[0]), y-(a[1]+t*ab[1]), z-(a[2]+t*ab[2])
+    return np.sqrt(dx*dx + dy*dy + dz*dz) - radius
+
+
+def _ellipsoid_field(x, y, z, center, radii):
+    qx, qy, qz = (x-center[0])/radii[0], (y-center[1])/radii[1], (z-center[2])/radii[2]
+    k0 = np.sqrt(qx*qx + qy*qy + qz*qz)
+    k1 = np.sqrt((qx/radii[0])**2 + (qy/radii[1])**2 + (qz/radii[2])**2)
+    return k0*(k0-1.0)/np.maximum(k1, 1.0e-6)
+
+
+def _smooth_union(a, b, width=0.075):
+    h = np.clip(0.5 + 0.5*(b-a)/width, 0.0, 1.0)
+    return b*(1.0-h) + a*h - width*h*(1.0-h)
+
+
+def build_unified_body(pose_data, root_position, spacing=0.045):
+    """Build one watertight athlete surface from pose-driven SDF primitives."""
+    root = np.asarray(root_position, dtype=np.float64)
+    local = lambda value: np.asarray(value, dtype=np.float64) - root
+    x0, y0, z0 = -0.52, -0.08, -0.66
+    xs = np.arange(x0, 0.52+spacing, spacing, dtype=np.float32)
+    ys = np.arange(y0, 2.02+spacing, spacing, dtype=np.float32)
+    zs = np.arange(z0, 0.66+spacing, spacing, dtype=np.float32)
+    x, y, z = np.meshgrid(xs, ys, zs, indexing="ij")
+    pelvis, chest, neck, head = (local(pose_data[k]) for k in ("pelvis", "chest", "neck", "head"))
+    hips, knees, ankles, toes = ([local(v) for v in pose_data[k]] for k in ("hips", "knees", "ankles", "toes"))
+    shoulders, elbows, wrists, hands = ([local(v) for v in pose_data[k]] for k in ("shoulders", "elbows", "wrists", "hand_tips"))
+    field = _ellipsoid_field(x, y, z, pelvis, (0.225, 0.165, 0.155))
+    field = _smooth_union(field, _capsule_field(x, y, z, pelvis+[0.0, 0.04, 0.0], chest, 0.175))
+    field = _smooth_union(field, _capsule_field(x, y, z, chest, neck, 0.073))
+    field = _smooth_union(field, _ellipsoid_field(x, y, z, head, (0.132, 0.225, 0.124)))
+    for side in range(2):
+        field = _smooth_union(field, _capsule_field(x, y, z, shoulders[side], elbows[side], 0.071))
+        field = _smooth_union(field, _capsule_field(x, y, z, elbows[side], wrists[side], 0.056))
+        field = _smooth_union(field, _ellipsoid_field(x, y, z, hands[side], (0.052, 0.072, 0.043)))
+        field = _smooth_union(field, _capsule_field(x, y, z, hips[side], knees[side], 0.112))
+        field = _smooth_union(field, _capsule_field(x, y, z, knees[side], ankles[side], 0.077))
+        field = _smooth_union(field, _capsule_field(x, y, z, ankles[side], toes[side], 0.060))
+    verts, faces, normals, _ = marching_cubes(field, level=0.0, spacing=(spacing, spacing, spacing), allow_degenerate=False)
+    verts += np.array([x0, y0, z0], dtype=np.float32)
+    return verts.astype(np.float32), faces.astype(np.int32), normals.astype(np.float32)
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pose_viewer_3 as pose  # noqa: E402
@@ -75,66 +125,32 @@ def shade(rgb, normal, accent):
     return tuple(max(0, min(255, int(c * intensity * tint))) for c in rgb)
 
 
-def render_mesh(draw, state, pose_data, panel_box, accent):
+def render_mesh(draw, state, pose_data, templates, panel_box, accent):
     x0, y0, x1, y1 = panel_box
     cx, ground_y = (x0 + x1) // 2, y1 - 92
     draw.line((x0 + 34, ground_y, x1 - 34, ground_y), fill=GRID, width=2)
-    draw.ellipse((cx - 66, ground_y - 4, cx + 66, ground_y + 8), fill=(15, 21, 29))
-    draw.ellipse((cx - 43, ground_y - 2, cx + 43, ground_y + 5), fill=(11, 16, 24))
+    draw.ellipse((cx - 66, ground_y - 4, cx + 66, ground_y + 7), fill=(18, 24, 33))
 
-    # Build one watertight-style implicit surface from the animated anatomical
-    # volumes. Recenter world-space pose points so the mesh stays origin-local.
-    local_pose = dict(pose_data)
-    root = state.position.copy()
-    point_keys = ("pelvis", "spine_01", "spine_02", "chest", "neck", "head",
-                  "hips", "knees", "ankles", "toes", "clavicles", "shoulders",
-                  "elbows", "wrists", "hand_tips")
-    for key in point_keys:
-        value = pose_data[key]
-        if isinstance(value, list):
-            local_pose[key] = [np.asarray(v, dtype=np.float32) - root.astype(np.float32) for v in value]
-        else:
-            local_pose[key] = np.asarray(value, dtype=np.float32) - root.astype(np.float32)
-
-    surface = build_body_surface(local_pose, resolution=(28, 60, 24))
-    vertices = surface.vertices.astype(np.float64)
-    camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
-    depths = camera[:, 2] + 5.9
-    visible = depths > 0.1
-    focal = 950.0
+    vertices, faces, normals = build_unified_body(pose_data, state.position)
+    focal, camera_distance = 1040.0, 5.35
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
-    screen = np.empty((len(vertices), 2), dtype=np.float64)
-    screen[:, 0] = cx + focal * camera[:, 0] / np.maximum(depths, 0.1)
-    screen[:, 1] = ground_y - focal * (camera[:, 1] - target_up) / np.maximum(depths, 0.1)
-
-    light = np.array([-0.35, 0.82, 0.45], dtype=np.float64)
-    light /= np.linalg.norm(light)
-    tri_depth = depths[surface.faces].mean(axis=1)
-    order = np.argsort(tri_depth)[::-1]
-    for face_id in order:
-        ids = surface.faces[face_id]
-        if not np.all(visible[ids]):
-            continue
-        pts = [tuple(screen[i]) for i in ids]
-        n = surface.normals[ids].mean(axis=0).astype(np.float64)
-        n /= max(float(np.linalg.norm(n)), 1.0e-8)
-        centroid = vertices[ids].mean(axis=0)
-        height = float(centroid[1])
-        lateral = abs(float(centroid[0]))
-        if height < 0.105:
-            base = np.array([0.22, 0.025, 0.040])
-        elif height < 1.12:
-            base = np.array([0.68, 0.035, 0.065])
-        elif height < 1.60:
-            base = np.array([0.82, 0.045, 0.075])
-        else:
-            base = np.array([0.74, 0.035, 0.060])
-        diffuse = 0.48 + 0.52 * max(0.0, float(np.dot(n, light)))
-        view_dir = np.array([5.5, 2.30, -4.5], dtype=np.float64)
-        view_dir /= np.linalg.norm(view_dir)
-        rim = 0.10 * max(0.0, 1.0 - abs(float(np.dot(n, view_dir))))
-        color = tuple(int(np.clip(v * (diffuse + rim) * 255.0, 0, 255)) for v in base)
-        draw.polygon(pts, fill=color)
+    camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
+    depths = camera[:, 2] + camera_distance
+    valid = np.all(depths[faces] > 0.1, axis=1)
+    faces = faces[valid]
+    triangles = []
+    skin = (0.66, 0.70, 0.75)
+    for face in faces:
+        points3 = camera[face]
+        points = [(cx + focal*px/(pz+camera_distance),
+                   ground_y - focal*(py-target_up)/(pz+camera_distance))
+                  for px, py, pz in points3]
+        normal = np.mean(normals[face], axis=0)
+        color = shade(tuple(int(v*255) for v in skin), normal, accent)
+        triangles.append((float(np.mean(depths[face])), points, color))
+    triangles.sort(key=lambda item: item[0], reverse=True)
+    for _, points, color in triangles:
+        draw.polygon(points, fill=color)
 
 
 def render():
