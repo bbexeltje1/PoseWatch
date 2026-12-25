@@ -47,9 +47,9 @@ def build_body_surface(pose: dict, resolution: tuple[int, int, int] = (34, 76, 3
     Resolution is (x, y, z). Coordinates and anatomical dimensions are metres.
     """
     nx, ny, nz = resolution
-    xs = np.linspace(-0.56, 0.56, nx, dtype=np.float32)
+    xs = np.linspace(-0.60, 0.60, nx, dtype=np.float32)
     ys = np.linspace(-0.04, 1.96, ny, dtype=np.float32)
-    zs = np.linspace(-0.43, 0.43, nz, dtype=np.float32)
+    zs = np.linspace(-0.90, 0.90, nz, dtype=np.float32)
     z, y, x = np.meshgrid(zs, ys, xs, indexing="ij")
     points = np.stack((x, y, z), axis=-1)
     field = np.full(points.shape[:-1], 10.0, dtype=np.float32)
