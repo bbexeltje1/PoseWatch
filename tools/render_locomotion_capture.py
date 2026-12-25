@@ -18,9 +18,9 @@ pose._phase_override = 0.0
 pose._phase_freeze = False
 pose._manual_joint_offsets = {}
 
-WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 72
+WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.12"
+CAPTURE_VERSION = "v0.13"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -96,7 +96,7 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
         else:
             local_pose[key] = np.asarray(value, dtype=np.float32) - root.astype(np.float32)
 
-    surface = build_body_surface(local_pose, resolution=(30, 66, 26))
+    surface = build_body_surface(local_pose, resolution=(28, 60, 24))
     vertices = surface.vertices.astype(np.float64)
     camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
     depths = camera[:, 2] + 5.35
