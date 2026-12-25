@@ -982,27 +982,36 @@ def build_uv_sphere_triangles(rings: int = 12, segments: int = 20) -> List[Tuple
 
 
 def build_part_templates() -> Dict[str, Tuple[List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]], Tuple[float, float, float]]]:
-    limb = [(0.0, 0.78, 0.82), (0.08, 0.90, 0.92), (0.24, 1.0, 1.0),
-            (0.50, 1.02, 1.0), (0.76, 0.96, 0.94), (0.92, 0.88, 0.88), (1.0, 0.80, 0.82)]
-    torso = [(0.0, 0.68, 0.70), (0.12, 0.78, 0.78), (0.30, 0.76, 0.80),
-             (0.52, 0.72, 0.78), (0.72, 0.86, 0.88), (0.90, 1.0, 0.98), (1.0, 0.82, 0.84)]
-    pelvis = [(0.0, 0.72, 0.76), (0.16, 0.90, 0.94), (0.42, 1.0, 1.0),
-              (0.72, 0.92, 0.94), (1.0, 0.72, 0.76)]
+    # Proportion-led athletic anatomy. Each section has its own longitudinal
+    # muscle profile, but shares one skin material so overlaps read as one body.
+    upper_arm = [(0.0, 0.72, 0.76), (0.10, 0.88, 0.88), (0.28, 1.02, 0.98),
+                 (0.48, 1.08, 1.02), (0.68, 0.98, 0.96), (0.88, 0.82, 0.84), (1.0, 0.72, 0.76)]
+    forearm = [(0.0, 0.72, 0.76), (0.12, 0.88, 0.88), (0.34, 0.96, 0.94),
+               (0.58, 0.84, 0.84), (0.82, 0.70, 0.76), (1.0, 0.62, 0.68)]
+    thigh = [(0.0, 0.70, 0.76), (0.10, 0.90, 0.92), (0.28, 1.08, 1.02),
+             (0.48, 1.12, 1.04), (0.68, 1.00, 0.96), (0.86, 0.82, 0.84), (1.0, 0.70, 0.76)]
+    calf = [(0.0, 0.68, 0.72), (0.12, 0.82, 0.86), (0.32, 1.00, 0.98),
+            (0.52, 0.94, 0.92), (0.72, 0.78, 0.82), (0.90, 0.68, 0.72), (1.0, 0.62, 0.66)]
+    torso = [(0.0, 0.76, 0.76), (0.10, 0.90, 0.86), (0.24, 0.88, 0.88),
+             (0.42, 0.78, 0.82), (0.58, 0.82, 0.86), (0.76, 1.02, 0.96),
+             (0.90, 1.12, 1.00), (1.0, 0.90, 0.88)]
+    pelvis = [(0.0, 0.76, 0.78), (0.16, 0.94, 0.96), (0.42, 1.04, 1.02),
+              (0.72, 0.96, 0.96), (1.0, 0.76, 0.78)]
     head = [(0.0, 0.42, 0.48), (0.14, 0.68, 0.74), (0.48, 0.84, 0.86),
             (0.80, 0.72, 0.74), (1.0, 0.30, 0.34)]
     foot = [(0.0, 0.48, 0.28), (0.22, 0.62, 0.26), (0.62, 0.78, 0.34), (0.86, 0.70, 0.30), (1.0, 0.32, 0.18)]
-    neutral = (0.78, 0.81, 0.85)
+    skin = (0.78, 0.80, 0.83)
     return {
-        "Pelvis": (build_loft_triangles(pelvis, 28), (0.72, 0.75, 0.79)),
-        "Torso": (build_loft_triangles(torso, 32), neutral),
-        "Neck": (build_loft_triangles(limb, 24), (0.76, 0.79, 0.83)),
-        "Head": (build_loft_triangles(head, 32), (0.86, 0.88, 0.91)),
-        "UpperArm": (build_loft_triangles(limb, 28), neutral),
-        "Forearm": (build_loft_triangles(limb, 28), (0.75, 0.78, 0.82)),
-        "Thigh": (build_loft_triangles(limb, 28), neutral),
-        "Shin": (build_loft_triangles(limb, 28), (0.74, 0.77, 0.81)),
-        "Foot": (build_loft_triangles(foot, 20), (0.62, 0.66, 0.71)),
-        "Joint": (build_uv_sphere_triangles(), (0.78, 0.81, 0.85)),
+        "Pelvis": (build_loft_triangles(pelvis, 36), skin),
+        "Torso": (build_loft_triangles(torso, 40), skin),
+        "Neck": (build_loft_triangles(upper_arm, 28), skin),
+        "Head": (build_loft_triangles(head, 36), (0.80, 0.82, 0.85)),
+        "UpperArm": (build_loft_triangles(upper_arm, 32), skin),
+        "Forearm": (build_loft_triangles(forearm, 32), skin),
+        "Thigh": (build_loft_triangles(thigh, 36), skin),
+        "Shin": (build_loft_triangles(calf, 36), skin),
+        "Foot": (build_loft_triangles(foot, 28), skin),
+        "Joint": (build_uv_sphere_triangles(16, 24), skin),
     }
 
 
@@ -1055,16 +1064,16 @@ def build_bone_transforms(pose: Dict[str, object], yaw: float, forearm_rz: float
 
     # Overlapping soft-tissue volumes conceal hard bone endpoints at every joint.
     joint_specs = {
-        "LeftShoulderJoint": (shoulders[0], (0.080, 0.092, 0.078)),
-        "RightShoulderJoint": (shoulders[1], (0.080, 0.092, 0.078)),
-        "LeftElbowJoint": (elbows[0], (0.060, 0.064, 0.060)),
-        "RightElbowJoint": (elbows[1], (0.060, 0.064, 0.060)),
+        "LeftShoulderJoint": (shoulders[0], (0.092, 0.104, 0.088)),
+        "RightShoulderJoint": (shoulders[1], (0.092, 0.104, 0.088)),
+        "LeftElbowJoint": (elbows[0], (0.066, 0.070, 0.064)),
+        "RightElbowJoint": (elbows[1], (0.066, 0.070, 0.064)),
         "LeftWristJoint": (wrists[0], (0.047, 0.050, 0.047)),
         "RightWristJoint": (wrists[1], (0.047, 0.050, 0.047)),
-        "LeftHipJoint": (hips[0], (0.105, 0.105, 0.095)),
-        "RightHipJoint": (hips[1], (0.105, 0.105, 0.095)),
-        "LeftKneeJoint": (knees[0], (0.080, 0.084, 0.078)),
-        "RightKneeJoint": (knees[1], (0.080, 0.084, 0.078)),
+        "LeftHipJoint": (hips[0], (0.118, 0.116, 0.108)),
+        "RightHipJoint": (hips[1], (0.118, 0.116, 0.108)),
+        "LeftKneeJoint": (knees[0], (0.086, 0.088, 0.082)),
+        "RightKneeJoint": (knees[1], (0.086, 0.088, 0.082)),
         "LeftAnkleJoint": (ankles[0], (0.060, 0.060, 0.060)),
         "RightAnkleJoint": (ankles[1], (0.060, 0.060, 0.060)),
     }
