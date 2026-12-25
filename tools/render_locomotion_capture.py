@@ -18,6 +18,8 @@ pose._phase_freeze = False
 pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 24, 120
+# Increment this whenever animation, rig/mesh, camera, or capture layout changes.
+CAPTURE_VERSION = "v0.2"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -152,6 +154,10 @@ def render():
                   font=TITLE, fill=TEXT, anchor="mm")
         draw.text((WIDTH // 2, 67), "Closer character framing • smoother gait • refined connected loft meshes",
                   font=SMALL, fill=MUTED, anchor="mm")
+        draw.rounded_rectangle((WIDTH - 176, 20, WIDTH - 28, 54),
+                               radius=10, fill=(35, 48, 65), outline=GRID, width=1)
+        draw.text((WIDTH - 102, 37), f"CAPTURE {CAPTURE_VERSION}",
+                  font=SMALL, fill=TEXT, anchor="mm")
 
         margin_x, gap_x, top, gap_y = 34, 24, 100, 24
         panel_w = (WIDTH - 2 * margin_x - gap_x) // 2
@@ -178,13 +184,20 @@ def render():
 
     out = ROOT / "captures"
     out.mkdir(parents=True, exist_ok=True)
+    versioned_gif = out / f"four-gait-comparison-{CAPTURE_VERSION}.gif"
+    versioned_preview = out / f"four-gait-comparison-{CAPTURE_VERSION}-preview.png"
+    frames[0].save(versioned_gif, save_all=True,
+                   append_images=frames[1:], duration=round(1000 / FPS),
+                   loop=0, optimize=True, disposal=2)
+    frames[min(FRAME_COUNT - 1, FPS * 2)].save(versioned_preview, optimize=True)
+    # Stable latest links remain convenient; versioned files preserve history.
     frames[0].save(out / "four-gait-comparison.gif", save_all=True,
                    append_images=frames[1:], duration=round(1000 / FPS),
                    loop=0, optimize=True, disposal=2)
     frames[min(FRAME_COUNT - 1, FPS * 2)].save(
         out / "four-gait-comparison-preview.png", optimize=True
     )
-    print(f"Rendered {len(frames)} four-gait frames at {FPS} FPS using actual PoseWatch mesh builders.")
+    print(f"Rendered {len(frames)} frames at {FPS} FPS: {CAPTURE_VERSION}")
 
 
 if __name__ == "__main__":
