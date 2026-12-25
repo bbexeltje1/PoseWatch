@@ -20,7 +20,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.13"
+CAPTURE_VERSION = "v0.14"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -50,7 +50,7 @@ def font(size: int, bold: bool = False):
 TITLE, LABEL, SMALL = font(28, True), font(21, True), font(15)
 
 def camera_basis():
-    eye = np.array([4.8, 2.25, 5.8], dtype=np.float64)
+    eye = np.array([5.5, 2.30, -4.5], dtype=np.float64)
     target = np.array([0.0, 0.92, 0.0], dtype=np.float64)
     forward = target - eye
     forward /= np.linalg.norm(forward)
@@ -68,7 +68,7 @@ def shade(rgb, normal, accent):
     length = float(np.linalg.norm(n))
     if length > 1e-8:
         n /= length
-    light = np.array([-0.35, 0.82, 0.45], dtype=np.float64)
+    light = np.array([0.30, 0.82, -0.50], dtype=np.float64)
     light /= np.linalg.norm(light)
     intensity = 0.48 + 0.52 * max(0.0, float(np.dot(n, light)))
     tint = 0.78 + 0.22 * (sum(accent) / (3.0 * 255.0))
@@ -99,9 +99,9 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
     surface = build_body_surface(local_pose, resolution=(28, 60, 24))
     vertices = surface.vertices.astype(np.float64)
     camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
-    depths = camera[:, 2] + 5.35
+    depths = camera[:, 2] + 5.9
     visible = depths > 0.1
-    focal = 1120.0
+    focal = 950.0
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
     screen = np.empty((len(vertices), 2), dtype=np.float64)
     screen[:, 0] = cx + focal * camera[:, 0] / np.maximum(depths, 0.1)
@@ -129,8 +129,8 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
             base = np.array([0.82, 0.045, 0.075])
         else:
             base = np.array([0.74, 0.035, 0.060])
-        diffuse = 0.28 + 0.72 * max(0.0, float(np.dot(n, light)))
-        view_dir = np.array([4.8, 2.25, 5.8], dtype=np.float64)
+        diffuse = 0.48 + 0.52 * max(0.0, float(np.dot(n, light)))
+        view_dir = np.array([5.5, 2.30, -4.5], dtype=np.float64)
         view_dir /= np.linalg.norm(view_dir)
         rim = 0.10 * max(0.0, 1.0 - abs(float(np.dot(n, view_dir))))
         color = tuple(int(np.clip(v * (diffuse + rim) * 255.0, 0, 255)) for v in base)
