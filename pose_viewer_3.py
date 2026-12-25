@@ -783,10 +783,13 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     air_blend = 0.0 if state.grounded else 1.0
 
     gait_profiles = cfg.animations.gaits
+    idle_profile = GaitProfile(**vars(gait_profiles.get("idle", GaitProfile())))
+    idle_profile.elbow_flex_radians = cfg.idle_elbow_flex
     walk_profile = gait_profiles.get("walk", GaitProfile())
     run_profile = gait_profiles.get("run", GaitProfile())
     sprint_profile = gait_profiles.get("sprint", run_profile)
-    profile = blend_gait_profiles(walk_profile, run_profile, run_blend)
+    profile = blend_gait_profiles(idle_profile, walk_profile, gait_activity)
+    profile = blend_gait_profiles(profile, run_profile, run_blend)
     profile = blend_gait_profiles(profile, sprint_profile, sprint_blend)
 
     stumble_env = 0.0
@@ -863,7 +866,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     hips, knees, ankles, toes, foot_pitch = [], [], [], [], []
     clavicles, shoulders, elbows, wrists, hand_tips = [], [], [], [], []
 
-    elbow_flex = cfg.idle_elbow_flex + (profile.elbow_flex_radians - cfg.idle_elbow_flex) * gait_activity
+    elbow_flex = profile.elbow_flex_radians
     arm_amp = 0.18 * profile.arm_swing_scale * cfg.arm_swing_scale
     base_step_scale = cfg.step_height_m / 0.18
 
