@@ -2,16 +2,15 @@
 
 PoseWatch is a real-time 3D character pose, skeleton, and procedural mesh viewer built with Python, Pygame, and PyOpenGL.
 
-It displays a procedural humanoid character with idle, walk, run, and sprint gait modes. You can orbit the camera, inspect the skeleton, move individual joints, and load numeric overrides from C++ source.
+It displays a procedural humanoid character with idle, walk, run, and sprint movement modes. You can orbit the camera, inspect the skeleton, move individual joints, and load numeric overrides from C++ source. Walk, run, and sprint are built from reusable, data-driven gait profiles so their timing and motion can be tuned without duplicating the pose solver.
 
 ## Requirements
 
 - Python 3.9 or newer
 - A desktop environment with a working OpenGL-compatible graphics driver
-- Pygame and PyOpenGL (installed from `requirements.txt`)
-- NumPy
+- Pygame, PyOpenGL, and NumPy (installed from `requirements.txt`)
 
-On Windows, keep your graphics drivers up to date. On Linux, make sure the system OpenGL libraries and a desktop display session are available. The optional C++ file picker uses Python's Tk interface; the viewer itself can still start without Tk, but the file-picker workflow will not be available.
+The optional C++ file picker uses Python's Tk interface. The viewer itself can start without Tk, but the file-picker workflow will not be available.
 
 ## Install
 
@@ -75,17 +74,34 @@ The application opens a resizable 3D window. It needs a local desktop session an
 | L | Open the C++ paste / load dialog |
 | F9 | Export pose preset and last loaded C++ overrides |
 
+## Animation tuning
+
+Edit `pose_preset.json` to tune the movement without editing Python:
+
+- `controller` contains movement speeds, acceleration, gravity, and jump settings.
+- `pose` contains shared character proportions and base gait values.
+- `animations.transitions` controls the speed thresholds for blending between walk, run, and sprint.
+- `animations.gaits.walk`, `.run`, and `.sprint` contain independent gait profiles. These tune stride length, stance/swing balance, foot height, knee lift, arm swing, elbow flex, torso lean/twist, pelvis bob, and curve shapes.
+
+The viewer blends gait profiles continuously as speed changes. See [`docs/ANIMATION_PROFILES.md`](docs/ANIMATION_PROFILES.md) for a field-by-field guide and the steps for registering another gait.
+
+Preset settings load automatically at startup. Press **F9** to export the current controller, pose, animation profiles, and manual joint offsets back to `pose_preset.json`. A C++ file supplied with `--file` is applied after the preset, so explicit C++ assignments take precedence over JSON values. Existing schema version 1 presets remain supported; missing values use built-in defaults.
+
 ## Project files
 
-- `pose_viewer_3.py` — application, procedural character pose generation, rendering, input handling, and C++ override parsing.
-- `pose_preset.json` — example preset data supplied with the project.
+- `pose_viewer_3.py` — application, procedural pose generation, rendering, input handling, and C++ override parsing.
+- `pose_preset.json` — controller, pose, and animation profile configuration.
+- `docs/ANIMATION_PROFILES.md` — guide to tuning and extending gait profiles.
+- `tests/test_animation_profiles.py` — tests for preset loading, profile blending, and pose generation.
 - `requirements.txt` — Python package dependencies.
 
-The viewer stores its preset and exported override file alongside `pose_viewer_3.py`, so the project can be run from a clone without the original developer's machine-specific path.
+Run the tests after installing requirements:
 
-## Preset note
+```bash
+python -m unittest discover -s tests -v
+```
 
-The application currently restores `manualJointOffsets` from `pose_preset.json` at startup. The controller and pose values in the JSON are included in exported preset data, but the current startup path does not apply those JSON values back to the controller configuration; controller and pose values are initialized from the embedded defaults or the C++ file supplied with `--file`.
+The viewer stores exports beside `pose_viewer_3.py`, so it works from a normal repository clone without a developer-specific Windows path.
 
 ## License
 
