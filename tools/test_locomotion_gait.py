@@ -144,6 +144,24 @@ def main() -> None:
     assert np.isfinite(body.vertices).all() and np.isfinite(body.normals).all()
     assert body.vertices[:, 1].min() > -0.10 and body.vertices[:, 1].max() < 2.0
 
+    # Translating the controller must not push the character mesh outside its
+    # local extraction volume; the renderer applies root translation separately.
+    moving_state = pose.ControllerState()
+    advance(moving_state, ctrl, cfg, "Run", 0.8)
+    moving_pose = pose.build_pose(moving_state, ctrl, cfg)
+    local_pose = {
+        key: ([np.asarray(v) - moving_state.position for v in value]
+              if isinstance(value, list) and value and np.asarray(value[0]).shape == (3,)
+              else np.asarray(value) - moving_state.position
+              if isinstance(value, np.ndarray) and value.shape == (3,)
+              else value)
+        for key, value in moving_pose.items()
+    }
+    moving_body = build_body_surface(local_pose, resolution=(28, 60, 24))
+    assert moving_body.vertices[:, 1].min() > -0.10
+    assert moving_body.vertices[:, 1].max() < 2.0
+    assert len(moving_body.faces) > 1000
+
     templates = pose.build_part_templates()
     for name, (triangles, _) in templates.items():
         assert triangles, f"empty mesh template: {name}"
