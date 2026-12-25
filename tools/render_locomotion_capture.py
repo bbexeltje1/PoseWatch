@@ -20,7 +20,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 72
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.10"
+CAPTURE_VERSION = "v0.11"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -50,7 +50,7 @@ def font(size: int, bold: bool = False):
 TITLE, LABEL, SMALL = font(28, True), font(21, True), font(15)
 
 def camera_basis():
-    eye = np.array([3.8, 2.5, 6.0], dtype=np.float64)
+    eye = np.array([4.8, 2.25, 5.8], dtype=np.float64)
     target = np.array([0.0, 0.92, 0.0], dtype=np.float64)
     forward = target - eye
     forward /= np.linalg.norm(forward)
@@ -99,9 +99,9 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
     surface = build_body_surface(local_pose, resolution=(30, 66, 26))
     vertices = surface.vertices.astype(np.float64)
     camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
-    depths = camera[:, 2] + 5.9
+    depths = camera[:, 2] + 5.35
     visible = depths > 0.1
-    focal = 880.0
+    focal = 1120.0
     target_up = float(np.dot(np.array([0.0, 0.92, 0.0]), CAM_UP))
     screen = np.empty((len(vertices), 2), dtype=np.float64)
     screen[:, 0] = cx + focal * camera[:, 0] / np.maximum(depths, 0.1)
@@ -118,11 +118,26 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
         pts = [tuple(screen[i]) for i in ids]
         n = surface.normals[ids].mean(axis=0).astype(np.float64)
         n /= max(float(np.linalg.norm(n)), 1.0e-8)
-        diffuse = 0.42 + 0.58 * max(0.0, float(np.dot(n, light)))
-        # Restrained athletic-clay material; the gait panel accent is only a tint.
-        tint = np.asarray(accent, dtype=np.float64) / 255.0
-        base = np.array([0.70, 0.75, 0.82]) * (0.90 + 0.10 * tint)
-        color = tuple(int(np.clip(v * diffuse * 255.0, 0, 255)) for v in base)
+        centroid = vertices[ids].mean(axis=0)
+        height = float(centroid[1])
+        lateral = abs(float(centroid[0]))
+        if height < 0.14:
+            base = np.array([0.075, 0.090, 0.115])       # running shoes
+        elif height < 0.91 and lateral < 0.27:
+            base = np.array([0.70, 0.43, 0.32])         # exposed skin
+        elif height < 1.16:
+            base = np.array([0.105, 0.125, 0.155])      # fitted shorts
+        elif height < 1.59 and lateral < 0.31:
+            base = np.array([0.48, 0.075, 0.105])       # reference-red training top
+        elif height >= 1.59 or lateral > 0.31:
+            base = np.array([0.72, 0.49, 0.38])         # head, neck and arms
+        else:
+            base = np.array([0.70, 0.43, 0.32])
+        diffuse = 0.28 + 0.72 * max(0.0, float(np.dot(n, light)))
+        view_dir = np.array([4.8, 2.25, 5.8], dtype=np.float64)
+        view_dir /= np.linalg.norm(view_dir)
+        rim = 0.10 * max(0.0, 1.0 - abs(float(np.dot(n, view_dir))))
+        color = tuple(int(np.clip(v * (diffuse + rim) * 255.0, 0, 255)) for v in base)
         draw.polygon(pts, fill=color)
 
 
