@@ -20,7 +20,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 72
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.11"
+CAPTURE_VERSION = "v0.12"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -121,18 +121,14 @@ def render_mesh(draw, state, pose_data, panel_box, accent):
         centroid = vertices[ids].mean(axis=0)
         height = float(centroid[1])
         lateral = abs(float(centroid[0]))
-        if height < 0.14:
-            base = np.array([0.075, 0.090, 0.115])       # running shoes
-        elif height < 0.91 and lateral < 0.27:
-            base = np.array([0.70, 0.43, 0.32])         # exposed skin
-        elif height < 1.16:
-            base = np.array([0.105, 0.125, 0.155])      # fitted shorts
-        elif height < 1.59 and lateral < 0.31:
-            base = np.array([0.48, 0.075, 0.105])       # reference-red training top
-        elif height >= 1.59 or lateral > 0.31:
-            base = np.array([0.72, 0.49, 0.38])         # head, neck and arms
+        if height < 0.105:
+            base = np.array([0.22, 0.025, 0.040])
+        elif height < 1.12:
+            base = np.array([0.68, 0.035, 0.065])
+        elif height < 1.60:
+            base = np.array([0.82, 0.045, 0.075])
         else:
-            base = np.array([0.70, 0.43, 0.32])
+            base = np.array([0.74, 0.035, 0.060])
         diffuse = 0.28 + 0.72 * max(0.0, float(np.dot(n, light)))
         view_dir = np.array([4.8, 2.25, 5.8], dtype=np.float64)
         view_dir /= np.linalg.norm(view_dir)
