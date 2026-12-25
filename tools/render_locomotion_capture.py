@@ -18,7 +18,7 @@ from procedural_body import build_body_surface
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.15"
+CAPTURE_VERSION = "v0.16"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -75,7 +75,7 @@ def shade(rgb, normal, accent):
     return tuple(max(0, min(255, int(c * intensity))) for c in rgb)
 
 
-def render_mesh(draw, state, pose_data, templates, panel_box, accent):
+def render_mesh(draw, state, pose_data, panel_box, accent):
     x0, y0, x1, y1 = panel_box
     cx, ground_y = (x0 + x1) // 2, y1 - 92
     draw.line((x0 + 34, ground_y, x1 - 34, ground_y), fill=GRID, width=2)
