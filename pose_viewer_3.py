@@ -495,6 +495,7 @@ def solve_two_bone_ozz(
     return mid, soft_target
 
 
+# Run gait uses a shorter support window than walking to create a brief flight interval.
 def gait_subphase_curves(
     side_phase: float, stance: float, run_blend: float, sprint_blend: float
 ) -> Tuple[float, float, float, float, float]:
