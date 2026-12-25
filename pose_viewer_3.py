@@ -496,6 +496,7 @@ def solve_two_bone_ozz(
 
 
 # Run gait uses a shorter support window than walking to create a brief flight interval.
+# Late swing lifts the knee and recovers the heel; late stance rolls through toe-off.
 def gait_subphase_curves(
     side_phase: float, stance: float, run_blend: float, sprint_blend: float
 ) -> Tuple[float, float, float, float, float]:
