@@ -19,7 +19,7 @@ pose._manual_joint_offsets = {}
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 24, 120
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.2"
+CAPTURE_VERSION = "v0.3"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -134,8 +134,8 @@ def render():
     modes = [
         ("IDLE", "Idle", "Settled stance  •  subtle postural motion"),
         ("WALK", "Walk", "2.1 m/s  •  longer support  •  measured cadence"),
-        ("RUN", "Run", "4.2 m/s  •  flight phase  •  counter-swing"),
-        ("SPRINT", "Sprint", "6.2 m/s  •  stronger drive  •  compact recovery"),
+        ("RUN", "Run", "4.2 m/s  •  controlled stride  •  counter-swing"),
+        ("SPRINT", "Sprint", "6.2 m/s  •  faster cadence  •  compact recovery"),
     ]
     states = {name: pose.ControllerState() for name, _, _ in modes}
     frames = []
@@ -152,7 +152,7 @@ def render():
         draw = ImageDraw.Draw(image)
         draw.text((WIDTH // 2, 34), "POSEWATCH  /  FOOTBALL LOCOMOTION LAB",
                   font=TITLE, fill=TEXT, anchor="mm")
-        draw.text((WIDTH // 2, 67), "Closer character framing • smoother gait • refined connected loft meshes",
+        draw.text((WIDTH // 2, 67), "Four movement states • controlled gait • connected procedural loft meshes",
                   font=SMALL, fill=MUTED, anchor="mm")
         draw.rounded_rectangle((WIDTH - 176, 20, WIDTH - 28, 54),
                                radius=10, fill=(35, 48, 65), outline=GRID, width=1)
