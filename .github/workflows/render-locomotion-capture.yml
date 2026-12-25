@@ -59,7 +59,7 @@ jobs:
         with:
           name: locomotion-visual-review
           path: |
-            captures/running-cycle-contact-sheet-v*.png
-            captures/running-cycle-v*.gif
+            captures/four-gait-contact-sheet-v*.png
+            captures/four-gait-comparison-v*.gif
           if-no-files-found: error
           retention-days: 30
