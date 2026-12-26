@@ -67,6 +67,7 @@ def main() -> None:
     hand_tip_lift, wrist_to_hip = [[], []], [[], []]
     elbow_to_hip = [[], []]
     elbow_local_outward = [[], []]
+    arm_forward_local, leg_forward_local = [[], []], [[], []]
     wrist_forward_projection = [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
@@ -96,14 +97,25 @@ def main() -> None:
             sign = -1.0 if side == 0 else 1.0
             elbow_outward[side].append(float((data["elbows"][side][0] - data["shoulders"][side][0]) * sign))
             local_right = np.asarray(data["torso_right"], dtype=np.float64)
+            local_forward = np.asarray(data["torso_forward"], dtype=np.float64)
             elbow_delta = np.asarray(data["elbows"][side]) - np.asarray(data["shoulders"][side])
             elbow_local_outward[side].append(float(np.dot(elbow_delta, local_right) * sign))
+            wrist_delta = np.asarray(data["wrists"][side]) - np.asarray(data["shoulders"][side])
+            ankle_delta = np.asarray(data["ankles"][side]) - np.asarray(data["hips"][side])
+            arm_forward_local[side].append(float(np.dot(wrist_delta, local_forward)))
+            leg_forward_local[side].append(float(np.dot(ankle_delta, local_forward)))
             upper = np.asarray(data["shoulders"][side]) - np.asarray(data["elbows"][side])
             lower = np.asarray(data["wrists"][side]) - np.asarray(data["elbows"][side])
             cosine = float(np.dot(upper, lower) / max(np.linalg.norm(upper) * np.linalg.norm(lower), 1e-8))
             elbow_angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
             assert 35.0 < elbow_angle < 145.0, f"arm {side}: implausible elbow angle {elbow_angle:.1f} degrees"
     for side in range(2):
+        phase_corr = float(np.corrcoef(arm_forward_local[side], leg_forward_local[side])[0, 1])
+        print(
+            f"ARM_PHASE side={side} hand_vs_same_leg_corr={phase_corr:.3f} "
+            f"hand_forward_range={min(arm_forward_local[side]):.3f}..{max(arm_forward_local[side]):.3f}m "
+            f"foot_forward_range={min(leg_forward_local[side]):.3f}..{max(leg_forward_local[side]):.3f}m"
+        )
         print(
             f"ARM_DIAG side={side} wrist_hip_min={min(wrist_to_hip[side]):.3f}m "
             f"elbow_hip_min={min(elbow_to_hip[side]):.3f}m "
