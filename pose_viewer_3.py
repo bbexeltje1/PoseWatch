@@ -732,8 +732,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     eff_stride = cfg.stride_length_m * stride_factor
     min_walk_stance = 0.5 + 0.5 * cfg.double_support_fraction
     stance = clamp(
-        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.44)
-        + sprint_blend * 0.38,
+        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.36)
+        + sprint_blend * 0.30,
         0.38,
         0.82,
     )
@@ -782,7 +782,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     idle_factor = 1.0 - gait_activity
     pelvis = (
         feet
-        + np.array([0.0, 1.035 + cfg.idle_pelvis_lift_m * idle_factor + pelvis_bob, 0.0])
+        + np.array([0.0, 0.980 + cfg.idle_pelvis_lift_m * idle_factor + pelvis_bob, 0.0])
         + right * cog_shift
     )
 
@@ -799,7 +799,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     head = neck + np.array([0.0, 0.055, 0.0]) + torso_fwd * 0.012 + forward * (torso_lean * 0.04) + right * (torso_side_lean * 0.05)
 
     hip_offset = 0.135
-    upper_leg, lower_leg = 0.50, 0.49 * cfg.knee_flex_scale
+    upper_leg, lower_leg = 0.53, 0.53 * cfg.knee_flex_scale
     upper_arm, lower_arm = 0.34, 0.32 * cfg.elbow_flex_scale
     stride = eff_stride * cfg.leg_stride_scale
     step_scale = 0.85 + 0.10 * run_blend + 0.04 * sprint_blend
@@ -898,13 +898,13 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
         wrist_drop = wrist_drop * (1.0 - air_blend) - air_blend * (0.10 + 0.035 * jump_rise)
         wrist_drop = clamp(wrist_drop, -0.22, 0.42)
-        lateral = sign * (0.045 + 0.008 * gait_activity + 0.006 * air_blend)
+        lateral = sign * (0.025 + 0.006 * gait_activity + 0.004 * air_blend)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # The elbow hinge bends slightly out from the ribs and forward. Mirroring
         # the pole vector gives both arms the same anatomical bend, not airplane wings.
-        arm_bend = -torso_fwd * 0.62 + torso_right * (sign * 0.22) + np.array([0.0, -0.08, 0.0])
+        arm_bend = -torso_fwd * 0.78 + torso_right * (sign * 0.08) + np.array([0.0, -0.06, 0.0])
         if air_blend > 0.0:
             arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
