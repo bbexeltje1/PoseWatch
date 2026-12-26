@@ -1185,13 +1185,14 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # The elbow hinge bends slightly out from the ribs and forward. Mirroring
         # the pole vector gives both arms the same anatomical bend, not airplane wings.
-        # Keep the elbow hinge direction consistent through both halves of
-        # the stride. Flipping the pole with fore/aft swing made one elbow
-        # collapse and the opposite forearm flare into a straight orange bar.
+        # Bias the elbow into a compact running bend, with a modest pole
+        # change as the hand reverses direction. Keep the lateral component
+        # small so the forearm stays in the sagittal running plane.
+        bend_sign = 1.0 if fore_aft >= 0.0 else -1.0
         arm_bend = (
-            -torso_fwd * 0.62
-            + torso_right * (sign * 0.15)
-            + np.array([0.0, 0.12, 0.0])
+            -torso_fwd * (bend_sign * 0.65)
+            + torso_right * (sign * 0.10)
+            + np.array([0.0, 0.02, 0.0])
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
