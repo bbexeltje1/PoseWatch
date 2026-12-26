@@ -65,6 +65,7 @@ def main() -> None:
     ankle_heights, knee_forward, ankle_forward, arm_swing = [[], []], [[], []], [[], []], [[], []]
     wrist_lift, wrist_shoulder_height, elbow_outward = [[], []], [[], []], [[], []]
     hand_tip_lift, wrist_to_hip = [[], []], [[], []]
+    elbow_to_hip = [[], []]
     wrist_forward_projection = [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
@@ -81,6 +82,9 @@ def main() -> None:
             hand_tip_lift[side].append(float(data["hand_tips"][side][1] - data["pelvis"][1]))
             wrist_to_hip[side].append(float(np.linalg.norm(
                 np.asarray(data["wrists"][side]) - np.asarray(data["hips"][side])
+            )))
+            elbow_to_hip[side].append(float(np.linalg.norm(
+                np.asarray(data["elbows"][side]) - np.asarray(data["hips"][side])
             )))
             wrist_forward_projection[side].append(float(
                 np.dot(
@@ -100,17 +104,20 @@ def main() -> None:
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(ankle_forward[side]) - min(ankle_forward[side]) > 0.35, f"leg {side}: insufficient fore-aft stride"
         assert max(arm_swing[side]) - min(arm_swing[side]) > 0.50, f"arm {side}: insufficient counter-swing"
-        assert min(wrist_lift[side]) > 0.16, f"arm {side}: wrist dropped into hip zone"
-        assert min(hand_tip_lift[side]) > 0.12, f"arm {side}: hand dropped into hip zone"
+        assert min(wrist_lift[side]) > 0.18, f"arm {side}: wrist dropped into hip zone"
+        assert min(hand_tip_lift[side]) > 0.14, f"arm {side}: hand dropped into hip zone"
         assert min(wrist_to_hip[side]) > 0.16, f"arm {side}: wrist collides with same-side hip"
-        assert min(wrist_shoulder_height[side]) > -0.32, f"arm {side}: wrist dropped below relaxed reach"
-        assert min(elbow_outward[side]) > 0.015, f"arm {side}: elbow folded into torso"
+        assert min(elbow_to_hip[side]) > 0.14, f"arm {side}: elbow collides with same-side hip"
+        assert min(wrist_shoulder_height[side]) > -0.30, f"arm {side}: wrist dropped below relaxed reach"
+        assert min(elbow_outward[side]) > -0.10, f"arm {side}: elbow folded into torso"
+        assert max(elbow_outward[side]) < 0.20, f"arm {side}: elbow flares sideways like a wing"
     for side in range(2):
         print(
             f"ARM_DIAG side={side} wrist_hip_min={min(wrist_to_hip[side]):.3f}m "
-            f"wrist_pelvis_height_min={min(wrist_lift[side]):.3f}m "
-            f"hand_tip_pelvis_height_min={min(hand_tip_lift[side]):.3f}m "
-            f"wrist_forward_range={max(wrist_forward_projection[side])-min(wrist_forward_projection[side]):.3f}m"
+            f"elbow_hip_min={min(elbow_to_hip[side]):.3f}m "
+            f"wrist_height_min={min(wrist_lift[side]):.3f}m "
+            f"hand_height_min={min(hand_tip_lift[side]):.3f}m "
+            f"elbow_outward_range={min(elbow_outward[side]):.3f}..{max(elbow_outward[side]):.3f}m"
         )
 
     assert max_abs_foot_pitch < 0.42, f"foot pitch too extreme: {max_abs_foot_pitch:.3f}"
