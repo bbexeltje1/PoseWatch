@@ -12,7 +12,7 @@ import render_locomotion_capture as capture
 from procedural_body import build_humanoid
 
 W,H,FPS,COUNT=1100,1000,24,72
-VERSION="v1.2"
+VERSION="v1.3"
 def main():
     ctrl,cfg=pose.ControllerConfig(),pose.PoseConfig()
     state=pose.ControllerState()
