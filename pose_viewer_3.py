@@ -1233,9 +1233,10 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 arm_bend,
             )
 
-        # Solve the two-bone elbow with a bounded shoulder-local outward offset.
-        # This controls clearance geometrically while preserving both segment
-        # lengths, rather than pushing the elbow after IK and stretching bones.
+        # Solve the elbow from a controlled shoulder-relative height while
+        # preserving exact upper-arm and forearm lengths. Two valid elbow
+        # positions lie on the two-bone intersection circle; choose the one
+        # that sits outside the rib cage without forcing a large wing-like offset.
         arm_delta = wrist - shoulder
         arm_distance = clamp(
             float(np.linalg.norm(arm_delta)),
@@ -1249,30 +1250,70 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         elbow_height = math.sqrt(max(upper_arm * upper_arm - elbow_along * elbow_along, 0.0))
 
         outward_axis = safe_norm(torso_right * sign, torso_right)
-        axis_outward = float(np.dot(arm_direction, outward_axis))
-        outward_perpendicular = outward_axis - arm_direction * axis_outward
-        outward_perpendicular_length = float(np.linalg.norm(outward_perpendicular))
-        if elbow_height > 1e-6 and outward_perpendicular_length > 1e-6:
-            outward_perpendicular /= outward_perpendicular_length
-            desired_elbow_outward = 0.075 + 0.080 * gait_activity
-            required_pole_outward = (
-                desired_elbow_outward - elbow_along * axis_outward
-            ) / (elbow_height * outward_perpendicular_length)
-            required_pole_outward = clamp(required_pole_outward, -0.82, 0.82)
+        desired_outward = 0.12
+        if elbow_height > 1e-6:
+            # Keep the elbow approximately 20–22 cm below the shoulder across
+            # the gait. The wrist path and torso lean remain free to move.
+            desired_elbow_drop = 0.20 + 0.02 * gait_activity
+            desired_pole_y = (
+                -desired_elbow_drop - elbow_along * float(arm_direction[1])
+            ) / elbow_height
 
-            sagittal_axis = safe_norm(
-                np.cross(outward_axis, arm_direction),
-                downward_bend,
+            horizontal_norm = math.sqrt(max(
+                1.0 - float(arm_direction[1]) * float(arm_direction[1]),
+                1e-8,
+            ))
+            desired_pole_y = clamp(
+                desired_pole_y,
+                -horizontal_norm * 0.985,
+                horizontal_norm * 0.985,
             )
-            sagittal_sign = 1.0 if float(np.dot(arm_bend, sagittal_axis)) >= 0.0 else -1.0
-            sagittal_amount = math.sqrt(max(1.0 - required_pole_outward * required_pole_outward, 0.0))
-            arm_bend = safe_norm(
-                sagittal_axis * (sagittal_sign * sagittal_amount)
-                + outward_perpendicular * required_pole_outward,
-                arm_bend,
+            horizontal_axis = np.array(
+                [arm_direction[0], arm_direction[2]], dtype=np.float64
             )
+            horizontal_length_sq = max(float(horizontal_axis @ horizontal_axis), 1e-8)
+            line_rhs = -float(arm_direction[1]) * desired_pole_y
+            base_xz = horizontal_axis * (line_rhs / horizontal_length_sq)
+            perpendicular_xz = np.array(
+                [-arm_direction[2], arm_direction[0]], dtype=np.float64
+            ) / math.sqrt(horizontal_length_sq)
+            remaining = math.sqrt(max(
+                1.0 - desired_pole_y * desired_pole_y - float(base_xz @ base_xz),
+                0.0,
+            ))
 
-        elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
+            best_elbow = None
+            best_cost = float("inf")
+            for branch_sign in (-1.0, 1.0):
+                pole_xz = base_xz + perpendicular_xz * (branch_sign * remaining)
+                pole = np.array(
+                    [pole_xz[0], desired_pole_y, pole_xz[1]],
+                    dtype=np.float64,
+                )
+                candidate = (
+                    shoulder
+                    + arm_direction * elbow_along
+                    + pole * elbow_height
+                )
+                candidate_outward = float(np.dot(candidate - shoulder, outward_axis))
+                cost = abs(candidate_outward - desired_outward)
+                if candidate_outward < 0.055:
+                    cost += (0.055 - candidate_outward) * 8.0
+                elif candidate_outward > 0.16:
+                    cost += (candidate_outward - 0.16) * 8.0
+                if cost < best_cost:
+                    best_cost = cost
+                    best_elbow = candidate
+            if best_elbow is not None:
+                elbow = best_elbow
+            else:
+                elbow = solve_two_bone_middle(
+                    shoulder, wrist, upper_arm, lower_arm, arm_bend
+                )
+        else:
+            elbow = solve_two_bone_middle(
+                shoulder, wrist, upper_arm, lower_arm, arm_bend
+            )
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
 
