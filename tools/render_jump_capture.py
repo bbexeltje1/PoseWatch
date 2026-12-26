@@ -12,7 +12,7 @@ import render_locomotion_capture as capture
 from procedural_body import build_humanoid
 
 W,H,FPS,COUNT=1100,1000,24,72
-VERSION="v0.1"
+VERSION="v0.2"
 def main():
     ctrl,cfg=pose.ControllerConfig(),pose.PoseConfig()
     state=pose.ControllerState()
@@ -36,6 +36,19 @@ def main():
     out=ROOT/"captures"; out.mkdir(exist_ok=True)
     gif=out/f"jump-cycle-{VERSION}.gif"
     frames[0].save(gif,save_all=True,append_images=frames[1:],duration=round(1000/FPS),loop=0,optimize=True,disposal=2)
-    frames[24].save(out/f"jump-cycle-{VERSION}-preview.png",optimize=True)
+    frames[12].save(out/f"jump-cycle-{VERSION}-preview.png",optimize=True)
+    # Compact visual review of anticipation, ascent, apex, descent and recovery.
+    from PIL import ImageDraw
+    picks=[0,5,10,16,22,30,42,60]
+    thumbs=[]
+    for idx in picks:
+        frame=frames[idx].copy(); frame.thumbnail((550,500),Image.Resampling.LANCZOS)
+        thumbs.append((idx,frame))
+    sheet=Image.new("RGB",(1100,4*534),(13,18,27)); sd=ImageDraw.Draw(sheet)
+    for n,(idx,frame) in enumerate(thumbs):
+        x=(n%2)*550; y=(n//2)*534
+        sheet.paste(frame,(x,y+34))
+        sd.text((x+12,y+8),f"JUMP CYCLE  •  FRAME {idx+1}/{COUNT}",fill=(235,240,248),font=capture.SMALL)
+    sheet.save(out/f"jump-cycle-{VERSION}-contact-sheet.png",optimize=True)
     print(f"Rendered jump mechanics: {gif}")
 if __name__=="__main__": main()
