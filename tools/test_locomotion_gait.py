@@ -63,7 +63,7 @@ def main() -> None:
     # Running gait should retain meaningful leg travel and restrained upper-body motion.
     state = pose.ControllerState()
     ankle_heights, knee_forward, arm_swing = [[], []], [[], []], [[], []]
-    wrist_lift, elbow_outward = [[], []], [[], []]
+    wrist_lift, wrist_shoulder_height, elbow_outward = [[], []], [[], []], [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
     for data in run_samples:
@@ -74,6 +74,7 @@ def main() -> None:
             knee_forward[side].append(float(data["knees"][side][2]))
             arm_swing[side].append(float(data["wrists"][side][2]))
             wrist_lift[side].append(float(data["wrists"][side][1] - data["pelvis"][1]))
+            wrist_shoulder_height[side].append(float(data["wrists"][side][1] - data["shoulders"][side][1]))
             sign = -1.0 if side == 0 else 1.0
             elbow_outward[side].append(float((data["elbows"][side][0] - data["shoulders"][side][0]) * sign))
     for side in range(2):
@@ -81,6 +82,7 @@ def main() -> None:
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(arm_swing[side]) - min(arm_swing[side]) > 0.08, f"arm {side}: insufficient counter-swing"
         assert min(wrist_lift[side]) > 0.08, f"arm {side}: wrist collapsed to hip height"
+        assert min(wrist_shoulder_height[side]) > -0.16, f"arm {side}: wrist dropped too far below shoulder"
         assert min(elbow_outward[side]) > 0.035, f"arm {side}: elbow folded into torso"
     assert max_abs_foot_pitch < 0.42, f"foot pitch too extreme: {max_abs_foot_pitch:.3f}"
     assert max_abs_torso_lean < 0.45, f"torso lean too extreme: {max_abs_torso_lean:.3f}"
@@ -190,6 +192,10 @@ def main() -> None:
     idle_arm_height = np.mean([idle_jump_pose["wrists"][i][1]-idle_jump_pose["shoulders"][i][1] for i in range(2)])
     air_arm_height = np.mean([peak_air_pose["wrists"][i][1]-peak_air_pose["shoulders"][i][1] for i in range(2)])
     assert air_arm_height > idle_arm_height + 0.08, "jump pose failed to raise the arms"
+    for side in range(2):
+        assert peak_air_pose["wrists"][side][1] > peak_air_pose["shoulders"][side][1] - 0.02, (
+            f"jump arm {side}: hand remained down at the hip instead of lifting"
+        )
 
     templates = pose.build_part_templates()
     for name, (triangles, _) in templates.items():
