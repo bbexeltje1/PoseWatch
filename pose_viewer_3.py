@@ -1223,7 +1223,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         bend_fraction = math.tanh(fore_aft / 0.12)
         arm_bend = (
             -sagittal_bend * (0.72 * bend_fraction)
-            + outward_bend * 0.42
+            + outward_bend * 0.17
             + torso_fwd * (0.16 * (1.0 - bend_fraction * bend_fraction))
         )
         if air_blend > 0.0:
