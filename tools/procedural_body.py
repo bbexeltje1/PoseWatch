@@ -140,23 +140,91 @@ def _bones(p):
 
 
 def _skin_weights(vertices, bones):
+    """Build four-or-fewer influence weights without cross-limb contamination.
+
+    The old global nearest-bone search could blend an arm into the spine or the
+    opposite arm, and a leg into the pelvis/other leg. At fast gait poses that
+    stretched narrow orange surfaces into long fins. This keeps limb vertices
+    in their own articulated chain while retaining a soft transition at joints.
+    """
+    vertices = np.asarray(vertices, dtype=np.float64)
+    bone_names = [item[0] for item in bones]
+    bone_index = {name: index for index, name in enumerate(bone_names)}
     distances = []
     for _, start, end, radius in bones:
         start = np.asarray(start, dtype=np.float64)
         end = np.asarray(end, dtype=np.float64)
         axis = end - start
-        t = np.clip(((vertices - start) @ axis) / max(axis @ axis, 1e-9), 0., 1.)
+        t = np.clip(
+            ((vertices - start) @ axis) / max(float(axis @ axis), 1e-9),
+            0.0,
+            1.0,
+        )
         nearest = start + t[:, None] * axis
-        distances.append(np.linalg.norm(vertices - nearest, axis=1) / max(radius, .035))
+        distances.append(
+            np.linalg.norm(vertices - nearest, axis=1) / max(radius, 0.035)
+        )
     distance = np.stack(distances, axis=1)
-    ids = np.argpartition(distance, 4, axis=1)[:, :4]
-    nearest = np.take_along_axis(distance, ids, axis=1)
-    raw = 1. / np.maximum(nearest + .04, 1e-5) ** 3
-    local = raw / raw.sum(axis=1, keepdims=True)
     weights = np.zeros((len(vertices), len(bones)), dtype=np.float32)
-    np.put_along_axis(weights, ids, local.astype(np.float32), axis=1)
-    return weights
 
+    def assign(mask, candidates, influence_count=3):
+        vertex_ids = np.flatnonzero(mask)
+        if not len(vertex_ids):
+            return
+        candidate_ids = np.asarray(candidates, dtype=np.int32)
+        d = distance[np.ix_(vertex_ids, candidate_ids)]
+        count = min(influence_count, len(candidate_ids))
+        chosen_local = np.argpartition(d, count - 1, axis=1)[:, :count]
+        chosen_dist = np.take_along_axis(d, chosen_local, axis=1)
+        raw = 1.0 / np.maximum(chosen_dist + 0.04, 1e-5) ** 3
+        local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
+        chosen_bones = candidate_ids[chosen_local]
+        np.put_along_axis(weights[vertex_ids], chosen_bones, local.astype(np.float32), axis=1)
+
+    root_spine = [
+        bone_index[name] for name in ("root", "spine", "neck", "head")
+        if name in bone_index
+    ]
+    assign(np.ones(len(vertices), dtype=bool), root_spine, 3)
+
+    x = vertices[:, 0]
+    y = vertices[:, 1]
+    central = np.ones(len(vertices), dtype=bool)
+
+    # Arm regions: same-side upper arm, forearm and hand only.
+    for side, prefix in ((-1.0, "L"), (1.0, "R")):
+        arm_names = [prefix + suffix for suffix in ("_upperarm", "_forearm", "_hand")]
+        arm_ids = [bone_index[name] for name in arm_names if name in bone_index]
+        arm_mask = (y > 1.02) & (side * x > 0.17)
+        if arm_ids:
+            assign(arm_mask, arm_ids, 2)
+            central &= ~arm_mask
+
+    # Leg regions: same-side thigh, calf and foot; the pelvis/root may influence
+    # only the upper thigh transition, never the calf or foot.
+    for side, prefix in ((-1.0, "L"), (1.0, "R")):
+        leg_names = [prefix + suffix for suffix in ("_thigh", "_calf", "_foot")]
+        leg_ids = [bone_index[name] for name in leg_names if name in bone_index]
+        leg_mask = (y < 0.94) & (side * x > 0.065)
+        if leg_ids:
+            assign(leg_mask, leg_ids, 2)
+            central &= ~leg_mask
+
+    # Restore a small root influence near the hip seam to avoid a hard junction.
+    hip_mask = central & (y < 0.92) & (np.abs(x) < 0.15)
+    if "root" in bone_index:
+        assign(hip_mask, [bone_index["root"], bone_index["spine"]], 2)
+
+    # Every remaining torso/head vertex uses only the axial chain.
+    torso_mask = central & ~hip_mask
+    assign(torso_mask, root_spine, 3)
+
+    # Correct for any vertices not covered by the region masks.
+    empty = weights.sum(axis=1) <= 1e-8
+    if np.any(empty):
+        assign(empty, root_spine, 3)
+    weights /= np.maximum(weights.sum(axis=1, keepdims=True), 1e-8)
+    return weights
 
 def build_humanoid(p):
     """Build one continuous, reference-driven Android Maxim surface.
