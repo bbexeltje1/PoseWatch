@@ -62,7 +62,7 @@ def main() -> None:
 
     # Running gait should retain meaningful leg travel and restrained upper-body motion.
     state = pose.ControllerState()
-    ankle_heights, knee_forward, arm_swing = [[], []], [[], []], [[], []]
+    ankle_heights, knee_forward, ankle_forward, arm_swing = [[], []], [[], []], [[], []], [[], []]
     wrist_lift, wrist_shoulder_height, elbow_outward = [[], []], [[], []], [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
@@ -72,6 +72,7 @@ def main() -> None:
         for side in range(2):
             ankle_heights[side].append(float(data["ankles"][side][1]))
             knee_forward[side].append(float(data["knees"][side][2]))
+            ankle_forward[side].append(float(data["ankles"][side][2]))
             arm_swing[side].append(float(data["wrists"][side][2]))
             wrist_lift[side].append(float(data["wrists"][side][1] - data["pelvis"][1]))
             wrist_shoulder_height[side].append(float(data["wrists"][side][1] - data["shoulders"][side][1]))
@@ -85,6 +86,7 @@ def main() -> None:
     for side in range(2):
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
+        assert max(ankle_forward[side]) - min(ankle_forward[side]) > 0.35, f"leg {side}: insufficient fore-aft stride"
         assert max(arm_swing[side]) - min(arm_swing[side]) > 0.08, f"arm {side}: insufficient counter-swing"
         assert min(wrist_lift[side]) > -0.02, f"arm {side}: wrist collapsed below upper-thigh height"
         assert min(wrist_shoulder_height[side]) > -0.42, f"arm {side}: wrist dropped below relaxed reach"
@@ -94,7 +96,7 @@ def main() -> None:
 
     # During support, root travel and the local foot counter-motion must cancel.
     # This catches even subtle foot skating that a finite-pose check cannot see.
-    stance = 0.44
+    stance = 0.36
     stride = cfg.stride_length_m * 2.10
     previous_local = None
     for frame in range(101):
