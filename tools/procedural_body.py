@@ -140,7 +140,14 @@ def _bones(p):
 
 
 def _skin_weights(vertices, bones):
-    """Use smooth nearest-bone weights while excluding the opposite limb chain."""
+    """Skin each arm from its own three-bone chain, with a soft shoulder seam.
+
+    A global nearest-four-bones pass let the forearms/hands borrow pelvis and
+    thigh influences when the hands passed the waist. That dragged the wrists
+    back onto the hips even though the pose controller was moving them. This
+    keeps the shoulder transition on the spine while the rest of each arm is
+    driven only by that side's upper-arm, forearm and hand bones.
+    """
     vertices = np.asarray(vertices, dtype=np.float64)
     bone_names = [item[0] for item in bones]
     bone_index = {name: index for index, name in enumerate(bone_names)}
@@ -161,30 +168,26 @@ def _skin_weights(vertices, bones):
     distance = np.stack(distances, axis=1)
     x, y = vertices[:, 0], vertices[:, 1]
 
-    # Keep weights smooth across shoulder/hip junctions, but never let a left
-    # arm or leg borrow deformers from the right-side chain (or vice versa).
-    for sign, prefix, opposite in (
-        (-1.0, "L", "R"),
-        (1.0, "R", "L"),
-    ):
-        arm_rows = np.flatnonzero((y > 1.02) & (sign * x > 0.17))
-        opposite_arm = [
-            bone_index[name] for name in (
-                opposite + "_upperarm", opposite + "_forearm", opposite + "_hand"
-            ) if name in bone_index
-        ]
-        if len(arm_rows) and opposite_arm:
-            distance[arm_rows[:, None], np.asarray(opposite_arm)[None, :]] = np.inf
+    def assign_rows(rows, candidates):
+        rows = np.asarray(rows, dtype=np.int64)
+        candidates = np.asarray(candidates, dtype=np.int64)
+        if rows.size == 0 or candidates.size == 0:
+            return
+        d = distance[np.ix_(rows, candidates)]
+        count = min(4, len(candidates))
+        selected = np.argpartition(d, count - 1, axis=1)[:, :count]
+        selected_distance = np.take_along_axis(d, selected, axis=1)
+        raw = 1.0 / np.maximum(selected_distance + 0.04, 1e-5) ** 3
+        local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
+        selected_bones = candidates[selected]
+        row_weights = np.zeros((len(rows), len(bones)), dtype=np.float32)
+        np.put_along_axis(
+            row_weights, selected_bones, local.astype(np.float32), axis=1
+        )
+        weights[rows] = row_weights
 
-        leg_rows = np.flatnonzero((y < 0.94) & (sign * x > 0.065))
-        opposite_leg = [
-            bone_index[name] for name in (
-                opposite + "_thigh", opposite + "_calf", opposite + "_foot"
-            ) if name in bone_index
-        ]
-        if len(leg_rows) and opposite_leg:
-            distance[leg_rows[:, None], np.asarray(opposite_leg)[None, :]] = np.inf
-
+    # Start with a conservative global pass for the torso/head and as a
+    # fallback for the fused shoulder, hip and knee transition vertices.
     influence_count = min(4, len(bones))
     ids = np.argpartition(distance, influence_count - 1, axis=1)[:, :influence_count]
     nearest = np.take_along_axis(distance, ids, axis=1)
@@ -192,6 +195,53 @@ def _skin_weights(vertices, bones):
     local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
     weights = np.zeros((len(vertices), len(bones)), dtype=np.float32)
     np.put_along_axis(weights, ids, local.astype(np.float32), axis=1)
+
+    spine_id = bone_index.get("spine")
+    torso_ids = [
+        bone_index[name] for name in ("root", "spine", "neck", "head")
+        if name in bone_index
+    ]
+
+    for sign, prefix in ((-1.0, "L"), (1.0, "R")):
+        arm_names = (prefix + "_upperarm", prefix + "_forearm", prefix + "_hand")
+        arm_ids = [bone_index[name] for name in arm_names if name in bone_index]
+        if len(arm_ids) != 3:
+            continue
+
+        arm_distance = np.min(distance[:, arm_ids], axis=1)
+        torso_distance = np.min(distance[:, torso_ids], axis=1)
+        # Include the hand through its lower swing near the waist. The distance
+        # test prevents the outer torso from being classified as an arm.
+        arm_mask = (
+            (y > 0.92)
+            & (sign * x > 0.16)
+            & (arm_distance < 3.0)
+            & (arm_distance <= torso_distance * 1.75 + 0.20)
+        )
+        arm_rows = np.flatnonzero(arm_mask)
+
+        # The fused shoulder cap blends softly into the chest/spine. Below the
+        # shoulder, no pelvis, thigh, opposite arm or torso bone may pull the arm.
+        shoulder_rows = np.flatnonzero(
+            arm_mask & (y > 1.32) & (sign * x < 0.34)
+        )
+        forearm_rows = np.setdiff1d(arm_rows, shoulder_rows, assume_unique=True)
+        assign_rows(forearm_rows, arm_ids)
+        if spine_id is not None:
+            assign_rows(shoulder_rows, arm_ids + [spine_id])
+        else:
+            assign_rows(shoulder_rows, arm_ids)
+
+    # Keep left/right leg deformers separate while allowing the root influence
+    # to blend through the top of each thigh.
+    for sign, prefix, opposite in ((-1.0, "L", "R"), (1.0, "R", "L")):
+        leg_names = (prefix + "_thigh", prefix + "_calf", prefix + "_foot")
+        opposite_names = (opposite + "_thigh", opposite + "_calf", opposite + "_foot")
+        leg_ids = [bone_index[name] for name in leg_names if name in bone_index]
+        opposite_ids = [bone_index[name] for name in opposite_names if name in bone_index]
+        leg_rows = np.flatnonzero((y < 0.94) & (sign * x > 0.065))
+        if len(leg_rows) and len(leg_ids):
+            assign_rows(leg_rows, leg_ids + ([bone_index["root"]] if "root" in bone_index else []))
     weights /= np.maximum(weights.sum(axis=1, keepdims=True), 1e-8)
     return weights
 
