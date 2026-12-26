@@ -25,9 +25,9 @@ from procedural_body import build_humanoid, skin_humanoid  # noqa: E402
 
 WIDTH, HEIGHT = 1100, 1120
 FPS, FRAME_COUNT = 30, 60
-CAPTURE_VERSION = "v0.14"
-TARGET = np.array([0.0, 0.98, 0.0], dtype=np.float64)
-EYE = TARGET + np.array([5.8, 1.15, -1.8], dtype=np.float64)
+CAPTURE_VERSION = "v0.15"
+TARGET = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+EYE = TARGET + np.array([4.6, 1.0, -1.4], dtype=np.float64)
 
 BG = (12, 18, 27)
 TEXT = (235, 241, 248)
@@ -271,7 +271,7 @@ class GLRenderer:
 
         self.glMatrixMode(g["GL_PROJECTION"])
         self.glLoadIdentity()
-        self.gluPerspective(32.0, WIDTH / HEIGHT, 0.1, 35.0)
+        self.gluPerspective(30.0, WIDTH / HEIGHT, 0.1, 35.0)
 
         self.glMatrixMode(g["GL_MODELVIEW"])
         self.glLoadIdentity()
@@ -332,23 +332,9 @@ class GLRenderer:
 
 
 def overlay_ui(image, frame_index, stable_speed):
-    draw = ImageDraw.Draw(image)
-    draw.text((WIDTH // 2, 37), "POSEWATCH  /  RUNNING CYCLE",
-              font=TITLE, fill=TEXT, anchor="mm")
-    draw.text((WIDTH // 2, 70), "Android Maxim-inspired procedural mesh  •  continuous skinned anatomy",
-              font=SUBTITLE, fill=MUTED, anchor="mm")
-    draw.rounded_rectangle((WIDTH - 158, 95, WIDTH - 38, 128),
-                           radius=9, fill=(42, 54, 70), outline=GRID, width=1)
-    draw.text((WIDTH - 98, 111), CAPTURE_VERSION.upper(),
-              font=SMALL, fill=TEXT, anchor="mm")
-    draw.rounded_rectangle((38, HEIGHT - 83, 242, HEIGHT - 35),
-                           radius=12, fill=(31, 42, 57), outline=GRID, width=1)
-    draw.text((56, HEIGHT - 59), "RUN", font=LABEL, fill=ACCENT, anchor="lm")
-    draw.text((WIDTH - 42, HEIGHT - 59),
-              f"{stable_speed:0.2f} m/s  •  {frame_index + 1:02d}/{FRAME_COUNT}",
-              font=SMALL, fill=TEXT, anchor="rm")
+    # The GIF is a clean running-animation reference: no HUD, labels or
+    # comparison panels are composited over the character.
     return image
-
 
 def render():
     pose._phase_freeze = False
