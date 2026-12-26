@@ -193,7 +193,7 @@ def main() -> None:
     air_arm_height = np.mean([peak_air_pose["wrists"][i][1]-peak_air_pose["shoulders"][i][1] for i in range(2)])
     assert air_arm_height > idle_arm_height + 0.08, "jump pose failed to raise the arms"
     for side in range(2):
-        assert peak_air_pose["wrists"][side][1] > peak_air_pose["shoulders"][side][1] - 0.02, (
+        assert peak_air_pose["wrists"][side][1] > peak_air_pose["shoulders"][side][1] + 0.04, (
             f"jump arm {side}: hand remained down at the hip instead of lifting"
         )
 
