@@ -1194,7 +1194,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # radius from the shoulder long enough for a relaxed, visibly bent
         # elbow. The previous phase-sign fallback snapped the wrist sideways
         # at the middle of the stride and made the upper arm flare outward.
-        min_run_reach = 0.36 * gait_activity * (1.0 - air_blend)
+        min_run_reach = 0.25 * gait_activity * (1.0 - air_blend)
         wrist_offset = req_wrist - shoulder
         wrist_length = float(np.linalg.norm(wrist_offset))
         if wrist_length < min_run_reach:
