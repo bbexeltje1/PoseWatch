@@ -1169,7 +1169,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
-        fore_aft = (-math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale + math.sin(arm_phase) * 0.26) * gait_activity
+        fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
         gait_drop = 0.10 * (1.0 - run_blend) + 0.09 * run_blend
@@ -1190,6 +1190,21 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         lateral = sign * (0.030 + 0.008 * gait_activity + 0.004 * air_blend)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
+        # Keep a small fore/aft reach even as the arm passes vertical. Without
+        # this lower bound, the wrist collapses almost onto the shoulder at the
+        # side-swing midpoint, folding the elbow tightly and visually tucking
+        # the hand back into the waist. The reach direction follows the stride
+        # phase, so the two arms stay counter-phased and alternate front/back.
+        min_run_reach = 0.25 * gait_activity * (1.0 - air_blend)
+        wrist_offset = req_wrist - shoulder
+        if float(np.linalg.norm(wrist_offset)) < min_run_reach:
+            reach_sign = 1.0 if math.sin(arm_phase) >= 0.0 else -1.0
+            preferred_reach = (
+                torso_fwd * reach_sign
+                + torso_right * (sign * 0.10)
+                + np.array([0.0, -0.24, 0.0])
+            )
+            req_wrist = shoulder + safe_norm(preferred_reach, torso_fwd) * min_run_reach
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # Keep the elbows flexed in the plane of the stride. As the wrist moves
         # from front to back, the elbow hinge changes sides smoothly rather than
