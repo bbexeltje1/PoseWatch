@@ -186,6 +186,26 @@ def _skin_weights(vertices, bones):
         )
         weights[rows] = row_weights
 
+    # Before the global pass, forbid opposite-side limb deformers in each
+    # limb's spatial region. Arm rows are later assigned more tightly below.
+    for sign, prefix, opposite in ((-1.0, "L", "R"), (1.0, "R", "L")):
+        opposite_arm_ids = [
+            bone_index[name] for name in (
+                opposite + "_upperarm", opposite + "_forearm", opposite + "_hand"
+            ) if name in bone_index
+        ]
+        opposite_leg_ids = [
+            bone_index[name] for name in (
+                opposite + "_thigh", opposite + "_calf", opposite + "_foot"
+            ) if name in bone_index
+        ]
+        arm_rows = np.flatnonzero((y > 0.92) & (sign * x > 0.16))
+        leg_rows = np.flatnonzero((y < 0.94) & (sign * x > 0.065))
+        if len(arm_rows) and opposite_arm_ids:
+            distance[np.ix_(arm_rows, opposite_arm_ids)] = np.inf
+        if len(leg_rows) and opposite_leg_ids:
+            distance[np.ix_(leg_rows, opposite_leg_ids)] = np.inf
+
     # Start with a conservative global pass for the torso/head and as a
     # fallback for the fused shoulder, hip and knee transition vertices.
     influence_count = min(4, len(bones))
