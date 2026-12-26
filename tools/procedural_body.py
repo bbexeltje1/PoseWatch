@@ -254,13 +254,18 @@ def build_humanoid(p):
 
     def joint_part(name, center, radius, color, influences, elongation=None):
         rotation = None
-        radii = (radius, radius, radius)
+        if np.isscalar(radius):
+            radii = (float(radius), float(radius), float(radius))
+        else:
+            radii = tuple(float(value) for value in radius)
+            if len(radii) != 3:
+                raise ValueError(f"{name}: joint radii must be a scalar or three values")
         if elongation is not None:
             direction, axial_scale = elongation
             direction = np.asarray(direction, dtype=np.float64)
             if np.linalg.norm(direction) > 1e-8:
                 rotation = _frame(np.zeros(3), direction)
-            radii = (radius, radius * float(axial_scale), radius)
+            radii = (radii[0], radii[1] * float(axial_scale), radii[2])
         ellipsoid_part(
             name, center, radii, color, influences,
             rotation=rotation, rings=12, segments=24,
