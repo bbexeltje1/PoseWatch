@@ -873,7 +873,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
         # Collarbone (clavicle) protraction & lift before shoulder IK
         clav_fwd = arm_swing * 0.18 + 0.014 * sprint_blend * gait_activity
-        clav_lift = max(0.0, arm_swing) * 0.12 + (0.010 * run_blend + 0.016 * sprint_blend) * gait_activity + air_blend * 0.02
+        clav_lift = max(0.0, arm_swing) * 0.12 + (0.010 * run_blend + 0.016 * sprint_blend) * gait_activity + air_blend * (0.075 + 0.035 * jump_rise)
         clavicle = chest + torso_right * (sign * 0.115) + torso_fwd * clav_fwd + np.array([0.0, clav_lift, 0.0])
         shoulder = clavicle + torso_right * (sign * 0.130) + torso_fwd * (0.015 * idle_factor)
 
@@ -884,16 +884,16 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # reach-length calculation drove the wrists down beside the pelvis,
         # making the arms look glued to the hips in run and jump poses.
         arm_activity = max(gait_activity, air_blend)
-        lat_reach = sign * (0.075 + 0.012 * arm_activity)
+        lat_reach = sign * (0.075 + 0.012 * arm_activity + 0.025 * air_blend)
         wrist_drop = (
             0.255 * (1.0 - gait_activity)
             + (0.145 * (1.0 - sprint_blend) + 0.115 * sprint_blend) * gait_activity
-            - air_blend * (0.275 + 0.045 * jump_rise + 0.025 * jump_apex)
+            - air_blend * (0.355 + 0.055 * jump_rise + 0.035 * jump_apex)
         )
         # Negative values deliberately lift the hands above shoulder level
         # during flight; don't clamp the jump pose back down to the waist.
         wrist_drop = clamp(wrist_drop, -0.105, 0.285)
-        pump = arm_swing * (1.0 + 0.10 * run_blend + 0.16 * sprint_blend)
+        pump = arm_swing * (1.0 + 0.10 * run_blend + 0.16 * sprint_blend) + air_blend * (0.105 + 0.045 * jump_rise)
         req_wrist = (
             shoulder
             + torso_fwd * pump
