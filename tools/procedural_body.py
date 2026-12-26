@@ -223,6 +223,7 @@ def _skin_weights(vertices, bones, arm_surface_distances):
 
     x, y = vertices[:, 0], vertices[:, 1]
     spine_id = bone_index.get("spine")
+    arm_surface_owner = np.zeros(len(vertices), dtype=bool)
     for side, sign in enumerate((-1.0, 1.0)):
         arm_distance = arm_surface_distances[side]
         # At a fused shoulder seam the arm SDF can be slightly inside the body
@@ -234,6 +235,7 @@ def _skin_weights(vertices, bones, arm_surface_distances):
             & (y > 0.82)
             & (sign * x > 0.12)
         )
+        arm_surface_owner |= arm_mask
         arm_rows = np.flatnonzero(arm_mask)
 
         shoulder_rows = np.flatnonzero(
@@ -250,7 +252,9 @@ def _skin_weights(vertices, bones, arm_surface_distances):
     for sign, prefix in ((-1.0, "L"), (1.0, "R")):
         leg_names = (prefix + "_thigh", prefix + "_calf", prefix + "_foot")
         leg_ids = [bone_index[name] for name in leg_names if name in bone_index]
-        leg_rows = np.flatnonzero((y < 0.94) & (sign * x > 0.065))
+        leg_rows = np.flatnonzero(
+            (y < 0.94) & (sign * x > 0.065) & ~arm_surface_owner
+        )
         if leg_rows.size and leg_ids:
             root_ids = [bone_index["root"]] if "root" in bone_index else []
             assign_rows(leg_rows, leg_ids + root_ids)
