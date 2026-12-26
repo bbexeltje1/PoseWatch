@@ -885,13 +885,15 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
         # Natural arm carriage: relaxed hands near the upper thigh at rest;
         # fore/aft swing grows with speed while the elbow remains flexed.
-        walk_swing = 0.105
-        run_swing = 0.175 * (1.0 - sprint_blend) + 0.205 * sprint_blend
+        walk_swing = 0.15
+        run_swing = 0.27 * (1.0 - sprint_blend) + 0.31 * sprint_blend
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
-        fore_aft = math.sin(arm_phase) * swing_amp * cfg.arm_swing_scale
+        # Foot placement is cosine-like over the cycle; arm swing must be
+        # opposite the same-side leg, so use the inverse cosine phase.
+        fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
-        rest_drop = 0.395
-        gait_drop = 0.365 * (1.0 - run_blend) + 0.385 * run_blend
+        rest_drop = 0.55
+        gait_drop = 0.49 * (1.0 - run_blend) + 0.40 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward. Avoid the
         # previous extreme overhead lift which folded the forearms behind the head.
@@ -904,7 +906,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # The elbow hinge bends slightly out from the ribs and forward. Mirroring
         # the pole vector gives both arms the same anatomical bend, not airplane wings.
-        arm_bend = -torso_fwd * 0.78 + torso_right * (sign * 0.08) + np.array([0.0, -0.06, 0.0])
+        bend_sign = 1.0 if fore_aft >= 0.0 else -1.0
+        arm_bend = -torso_fwd * (bend_sign * 0.72) + torso_right * (sign * 0.12) + np.array([0.0, -0.06, 0.0])
         if air_blend > 0.0:
             arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
