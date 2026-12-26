@@ -157,9 +157,23 @@ def main() -> None:
     assert mesh.bind_vertices.ndim == 2 and mesh.bind_vertices.shape[1] == 3
     assert mesh.faces.ndim == 2 and mesh.faces.shape[1] == 3 and len(mesh.faces) > 1000
     assert mesh.weights.shape == (len(mesh.bind_vertices), len(mesh.bone_names))
+    assert mesh.bind_colors.shape == mesh.bind_vertices.shape, "every procedural vertex needs a material colour"
     assert np.isfinite(mesh.bind_vertices).all() and np.isfinite(mesh.weights).all()
+    assert np.isfinite(mesh.bind_colors).all(), "material palette contains non-finite values"
+    assert np.all((mesh.bind_colors >= 0.0) & (mesh.bind_colors <= 1.0)), "material colours must stay normalized"
     assert np.allclose(mesh.weights.sum(axis=1), 1.0, atol=1e-5), "skin weights must sum to one"
     assert mesh.weights.shape[1] >= 12, "expected articulated body rig"
+
+    # Visual-target regression: orange anatomical body, ivory yoke/limbs,
+    # and pale-blue human eyes must all be present in the same skinned mesh.
+    colours = mesh.bind_colors
+    orange_vertices = np.sum((colours[:, 0] > .72) & (colours[:, 1] < .48) & (colours[:, 2] < .20))
+    ivory_vertices = np.sum((colours[:, 0] > .78) & (colours[:, 1] > .78) & (colours[:, 2] > .74))
+    blue_eye_vertices = np.sum((colours[:, 2] > colours[:, 1] * 1.22) &
+                               (colours[:, 2] > colours[:, 0] * 1.70))
+    assert orange_vertices > 500, "Android Maxim orange torso/arms/pelvis material is missing"
+    assert ivory_vertices > 500, "Android Maxim white yoke/hips/legs material is missing"
+    assert blue_eye_vertices >= 8, "pale blue human eye detail is missing"
     for mode in ("Walk", "Run", "Sprint"):
         moving = pose.ControllerState()
         advance(moving, ctrl, cfg, mode, .8)
