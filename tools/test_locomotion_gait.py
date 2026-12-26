@@ -99,9 +99,11 @@ def main() -> None:
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(ankle_forward[side]) - min(ankle_forward[side]) > 0.35, f"leg {side}: insufficient fore-aft stride"
-        assert max(arm_swing[side]) - min(arm_swing[side]) > 0.30, f"arm {side}: insufficient counter-swing"
-        assert min(wrist_lift[side]) > -0.02, f"arm {side}: wrist collapsed below upper-thigh height"
-        assert min(wrist_shoulder_height[side]) > -0.42, f"arm {side}: wrist dropped below relaxed reach"
+        assert max(arm_swing[side]) - min(arm_swing[side]) > 0.50, f"arm {side}: insufficient counter-swing"
+        assert min(wrist_lift[side]) > 0.16, f"arm {side}: wrist dropped into hip zone"
+        assert min(hand_tip_lift[side]) > 0.12, f"arm {side}: hand dropped into hip zone"
+        assert min(wrist_to_hip[side]) > 0.16, f"arm {side}: wrist collides with same-side hip"
+        assert min(wrist_shoulder_height[side]) > -0.32, f"arm {side}: wrist dropped below relaxed reach"
         assert min(elbow_outward[side]) > 0.015, f"arm {side}: elbow folded into torso"
     for side in range(2):
         print(
@@ -247,4 +249,16 @@ def main() -> None:
         for a, b, c, normal in triangles:
             assert all(np.isfinite(v).all() for v in (a, b, c, normal)), f"non-finite mesh data: {name}"
 
+    for side in range(2):
+        print(
+            f"ARM_DIAG side={side} wrist_hip_min={min(wrist_to_hip[side]):.3f}m "
+            f"wrist_pelvis_height_min={min(wrist_lift[side]):.3f}m "
+            f"hand_tip_pelvis_height_min={min(hand_tip_lift[side]):.3f}m "
+            f"wrist_forward_range={max(wrist_forward_projection[side])-min(wrist_forward_projection[side]):.3f}m"
+        )
+
     print("PASS: walk/run/sprint, foot planting, transitions, turning, weighted humanoid skinning and jump/landing.")
+
+
+if __name__ == "__main__":
+    main()
