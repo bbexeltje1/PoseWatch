@@ -180,6 +180,9 @@ def main() -> None:
     assert jump.jumped_this_step and not jump.grounded, "jump did not take off"
     apex = float(jump.position[1])
     idle_jump_pose = pose.build_pose(pose.ControllerState(), ctrl, cfg)
+    for side in range(2):
+        idle_arm_forward = float(idle_jump_pose["wrists"][side][2] - idle_jump_pose["shoulders"][side][2])
+        assert abs(idle_arm_forward) < 0.08, f"idle arm {side}: arm should hang relaxed, not swing forward"
     peak_air_pose = None
     peak_air_speed = float("inf")
     landed = False
