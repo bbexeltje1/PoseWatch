@@ -1180,7 +1180,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # the hand drop into the pelvis during the middle of the stride.
         lateral = sign * (0.150 + 0.025 * gait_activity + 0.006 * air_blend)
         rest_drop = 0.55
-        gait_drop = 0.31
+        gait_drop = 0.28
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward.
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
@@ -1256,8 +1256,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 sagittal_basis,
             )
             base_position = shoulder + arm_direction * elbow_along
-            target_outward = 0.105
-            target_elbow_y = shoulder[1] - (0.14 + 0.02 * gait_activity)
+            target_outward = 0.10
+            target_elbow_y = shoulder[1] - (0.12 + 0.02 * gait_activity)
             best_elbow = None
             best_score = float("inf")
 
