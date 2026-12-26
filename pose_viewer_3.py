@@ -806,7 +806,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     nbp_elbow = max(cfg.idle_elbow_flex, 0.16)
     elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 0.90
     elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 0.94
-    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.27 + sprint_blend * 0.29) * cfg.arm_swing_scale
+    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.34 + sprint_blend * 0.38) * cfg.arm_swing_scale
 
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
@@ -887,13 +887,13 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         lat_reach = sign * (0.075 + 0.012 * arm_activity + 0.025 * air_blend)
         wrist_drop = (
             0.255 * (1.0 - gait_activity)
-            + (0.145 * (1.0 - sprint_blend) + 0.115 * sprint_blend) * gait_activity
-            - air_blend * (0.355 + 0.055 * jump_rise + 0.035 * jump_apex)
+            + (0.125 * (1.0 - sprint_blend) + 0.105 * sprint_blend) * gait_activity
+            - air_blend * (0.475 + 0.060 * jump_rise + 0.040 * jump_apex)
         )
         # Negative values deliberately lift the hands above shoulder level
         # during flight; don't clamp the jump pose back down to the waist.
-        wrist_drop = clamp(wrist_drop, -0.105, 0.285)
-        pump = arm_swing * (1.0 + 0.10 * run_blend + 0.16 * sprint_blend) + air_blend * (0.105 + 0.045 * jump_rise)
+        wrist_drop = clamp(wrist_drop, -0.235, 0.285)
+        pump = arm_swing * (1.0 + 0.10 * run_blend + 0.16 * sprint_blend) + air_blend * (0.145 + 0.055 * jump_rise)
         req_wrist = (
             shoulder
             + torso_fwd * pump
