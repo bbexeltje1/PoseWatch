@@ -1165,21 +1165,21 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # Natural arm carriage: relaxed hands near the upper thigh at rest;
         # fore/aft swing grows with speed while the elbow remains flexed.
         walk_swing = 0.15
-        run_swing = 0.37 * (1.0 - sprint_blend) + 0.40 * sprint_blend
+        run_swing = 0.42 * (1.0 - sprint_blend) + 0.45 * sprint_blend
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
         fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
-        gait_drop = 0.09 * (1.0 - run_blend) + 0.07 * run_blend
+        gait_drop = 0.12 * (1.0 - run_blend) + 0.10 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # Give the wrist a shallow elliptical path: it rises on the forward
         # stroke and has a little more vertical travel as it passes the side of
         # the body. This keeps the elbow flexed instead of folding the hand into
         # the shoulder when the fore/aft component crosses zero.
         swing_fraction = min(1.0, abs(math.cos(arm_phase)))
-        side_arc = (1.0 - swing_fraction) * 0.05 * gait_activity
+        side_arc = (1.0 - swing_fraction) * 0.07 * gait_activity
         wrist_drop += side_arc
         forward_lift = max(0.0, fore_aft) * 0.08 * gait_activity
         wrist_drop -= forward_lift
