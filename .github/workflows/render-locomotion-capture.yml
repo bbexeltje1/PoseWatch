@@ -81,10 +81,10 @@ jobs:
       - name: Upload the current running visual review
         uses: actions/upload-artifact@v4
         with:
-          name: posewatch-running-cycle-v0.23
+          name: posewatch-running-cycle-v0.24
           path: |
-            captures/running-cycle-v0.23.gif
-            captures/running-cycle-v0.23-preview.png
-            captures/running-cycle-contact-sheet-v0.23.png
+            captures/running-cycle-v0.24.gif
+            captures/running-cycle-v0.24-preview.png
+            captures/running-cycle-contact-sheet-v0.24.png
           if-no-files-found: error
           retention-days: 30
