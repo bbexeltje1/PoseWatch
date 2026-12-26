@@ -139,7 +139,7 @@ def _bones(p):
     return bones
 
 
-def _skin_weights(vertices, bones):
+def _skin_weights(vertices, bones, material_colors=None):
     """Skin each arm from its own three-bone chain, with a soft shoulder seam.
 
     A global nearest-four-bones pass let the forearms/hands borrow pelvis and
@@ -167,6 +167,17 @@ def _skin_weights(vertices, bones):
         )
     distance = np.stack(distances, axis=1)
     x, y = vertices[:, 0], vertices[:, 1]
+    if material_colors is None:
+        orange_surface = np.ones(len(vertices), dtype=bool)
+    else:
+        material_colors = np.asarray(material_colors, dtype=np.float64)
+        # In this reference, the arms and hands are orange. Ivory hip plates,
+        # pelvis shells and leg panels must never be dragged by arm deformers.
+        orange_surface = (
+            (material_colors[:, 0] > 0.58)
+            & (material_colors[:, 0] > material_colors[:, 1] * 1.55)
+            & (material_colors[:, 0] > material_colors[:, 2] * 2.4)
+        )
 
     def assign_rows(rows, candidates):
         rows = np.asarray(rows, dtype=np.int64)
@@ -233,10 +244,11 @@ def _skin_weights(vertices, bones):
         # Include the hand through its lower swing near the waist. The distance
         # test prevents the outer torso from being classified as an arm.
         arm_mask = (
-            (y > 0.92)
+            orange_surface
+            & (y > 0.84)
             & (sign * x > 0.16)
-            & (arm_distance < 3.0)
-            & (arm_distance <= torso_distance * 1.75 + 0.20)
+            & (arm_distance < 2.4)
+            & (arm_distance <= torso_distance * 0.90 + 0.12)
         )
         arm_rows = np.flatnonzero(arm_mask)
 
@@ -555,7 +567,7 @@ def build_humanoid(p):
         matrix[:3, :3] = _frame(start, end)
         matrix[:3, 3] = start
         bind_matrices.append(matrix)
-    weights = _skin_weights(vertices, bones)
+    weights = _skin_weights(vertices, bones, colors)
 
     return SkinnedHumanoid(
         vertices.astype(np.float32),
