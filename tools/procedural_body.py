@@ -199,6 +199,19 @@ def build_humanoid(p):
             np.asarray(color, dtype=np.float32),
         ))
 
+    def ell_bone(group, a, b, radius_x, radius_z, end_extension, color):
+        start = np.asarray(a, dtype=np.float64)
+        end = np.asarray(b, dtype=np.float64)
+        length = max(float(np.linalg.norm(end - start)), 1e-6)
+        rotation = _frame(start, end)
+        groups[group].append((
+            "oriented_ellipsoid",
+            (start + end) * 0.5,
+            rotation,
+            np.asarray([radius_x, length * 0.5 + end_extension, radius_z], dtype=np.float64),
+            np.asarray(color, dtype=np.float32),
+        ))
+
     pelvis = np.asarray(p["pelvis"], dtype=np.float64)
     chest = np.asarray(p["chest"], dtype=np.float64)
     neck = np.asarray(p["neck"], dtype=np.float64)
@@ -235,8 +248,8 @@ def build_humanoid(p):
     # Smooth orange upper arms, forearms, palms and hands. Joint transitions
     # overlap far enough that the final skin has no exposed tube ends.
     for side in range(2):
-        cap("orange", shoulders[side], elbows[side], 0.064, 0.050, ORANGE)
-        cap("orange", elbows[side], wrists[side], 0.050, 0.039, ORANGE)
+        ell_bone("orange", shoulders[side], elbows[side], 0.060, 0.052, 0.030, ORANGE)
+        ell_bone("orange", elbows[side], wrists[side], 0.047, 0.042, 0.028, ORANGE)
         arm_axis = hands[side] - wrists[side]
         arm_length = max(float(np.linalg.norm(arm_axis)), 1e-6)
         hand_dir = arm_axis / arm_length
@@ -265,14 +278,10 @@ def build_humanoid(p):
             (0.078, 0.082, 0.082), IVORY)
         ell("ivory", hips[side] + np.array([sign * 0.026, 0.005, 0.0]),
             (0.061, 0.112, 0.091), IVORY)
-        cap("ivory", hips[side], knees[side], 0.098, 0.074, IVORY)
-        ell("ivory", (hips[side] + knees[side]) * 0.5,
-            (0.101, 0.292, 0.088), IVORY)
+        ell_bone("ivory", hips[side], knees[side], 0.096, 0.082, 0.032, IVORY)
         ell("ivory", knees[side] + np.array([0.0, 0.0, -0.018]),
             (0.073, 0.069, 0.054), IVORY)
-        cap("ivory", knees[side], ankles[side], 0.073, 0.055, IVORY)
-        ell("ivory", (knees[side] + ankles[side]) * 0.5,
-            (0.073, 0.290, 0.065), IVORY)
+        ell_bone("ivory", knees[side], ankles[side], 0.070, 0.062, 0.028, IVORY)
         foot_center = ankles[side] + (toes[side] - ankles[side]) * 0.48
         ell("ivory", foot_center, (0.082, 0.053, 0.158), IVORY)
         ell("ivory", ankles[side] + np.array([0.0, -0.012, -0.065]),
@@ -318,6 +327,20 @@ def build_humanoid(p):
                          + (dy / (ry * ry)) ** 2
                          + (dz / (rz * rz)) ** 2)
             return (k0 * (k0 - 1.0) / np.maximum(k1, 1e-8)).astype(np.float32)
+        if kind == "oriented_ellipsoid":
+            cx, cy, cz = first
+            rotation = second
+            rx, ry, rz = radii
+            dx, dy, dz = X - cx, Y - cy, Z - cz
+            lx = dx * rotation[0, 0] + dy * rotation[1, 0] + dz * rotation[2, 0]
+            ly = dx * rotation[0, 1] + dy * rotation[1, 1] + dz * rotation[2, 1]
+            lz = dx * rotation[0, 2] + dy * rotation[1, 2] + dz * rotation[2, 2]
+            qx, qy, qz = lx / rx, ly / ry, lz / rz
+            k0 = np.sqrt(qx * qx + qy * qy + qz * qz)
+            k1 = np.sqrt((lx / (rx * rx)) ** 2
+                         + (ly / (ry * ry)) ** 2
+                         + (lz / (rz * rz)) ** 2)
+            return (k0 * (k0 - 1.0) / np.maximum(k1, 1e-8)).astype(np.float32)
         ax, ay, az = first
         bx, by, bz = second
         vx, vy, vz = bx - ax, by - ay, bz - az
@@ -334,6 +357,12 @@ def build_humanoid(p):
             scaled = delta / second[None, :]
             k0 = np.linalg.norm(scaled, axis=1)
             k1 = np.linalg.norm(delta / (second[None, :] ** 2), axis=1)
+            return k0 * (k0 - 1.0) / np.maximum(k1, 1e-8)
+        if kind == "oriented_ellipsoid":
+            delta = (points - first[None, :]) @ second
+            scaled = delta / radii[None, :]
+            k0 = np.linalg.norm(scaled, axis=1)
+            k1 = np.linalg.norm(delta / (radii[None, :] ** 2), axis=1)
             return k0 * (k0 - 1.0) / np.maximum(k1, 1e-8)
         axis = second - first
         denom = max(float(axis @ axis), 1e-9)
