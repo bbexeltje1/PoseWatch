@@ -189,59 +189,80 @@ class AnimationProfileTests(unittest.TestCase):
         np.testing.assert_allclose(mesh.weights.sum(axis=1), 1.0, atol=1e-5)
         self.assertTrue(np.all((mesh.bind_colors >= 0.0) & (mesh.bind_colors <= 1.0)))
 
-        # A limb must not borrow weights from the opposite side or the axial
-        # torso chain. Cross-chain influences visibly stretch the skin when
-        # the arms swing and the legs pass each other.
-        names = list(mesh.bone_names)
-        vertices = mesh.bind_vertices
-        x, y = vertices[:, 0], vertices[:, 1]
-        for sign, prefix in ((-1.0, "L"), (1.0, "R")):
-            arm_mask = (y > 1.02) & (sign * x > 0.17)
-            leg_mask = (y < 0.94) & (sign * x > 0.065)
-            opposite = "R" if prefix == "L" else "L"
-            own_arm = [
-                i for i, name in enumerate(names)
-                if name in {prefix + "_upperarm", prefix + "_forearm", prefix + "_hand"}
-            ]
-            opposite_arm = [
-                i for i, name in enumerate(names)
-                if name in {opposite + "_upperarm", opposite + "_forearm", opposite + "_hand"}
-            ]
-            opposite_leg = [
-                i for i, name in enumerate(names)
-                if name in {opposite + "_thigh", opposite + "_calf", opposite + "_foot"}
-            ]
-            self.assertGreater(int(np.count_nonzero(arm_mask)), 0)
-            self.assertGreater(int(np.count_nonzero(leg_mask)), 0)
-            self.assertGreater(
-                float(mesh.weights[arm_mask][:, own_arm].sum(axis=1).mean()),
-                0.20,
-                f"{prefix} arm surface is not driven by its own arm chain",
-            )
-            self.assertLess(float(mesh.weights[arm_mask][:, opposite_arm].max()), 1e-6)
-            self.assertLess(float(mesh.weights[leg_mask][:, opposite_leg].max()), 1e-6)
+        # Every body segment and mechanical joint is a distinct mesh component.
+        self.assertEqual(mesh.part_ids.shape, (len(mesh.bind_vertices),))
+        self.assertEqual(len(mesh.part_names), len(set(mesh.part_names)))
+        self.assertGreaterEqual(len(mesh.part_names), 45)
+        self.assertTrue(np.all(mesh.part_ids >= 0))
+        self.assertTrue(np.all(mesh.part_ids < len(mesh.part_names)))
 
-        # The ivory pelvis/hip/leg shells are separate surfaces. No vertex on
-        # those panels may inherit an upper-arm, forearm or hand influence.
-        colors = mesh.bind_colors
-        ivory_mask = (
-            (vertices[:, 1] > 0.72)
-            & (vertices[:, 1] < 1.30)
-            & (np.abs(x) > 0.08)
-            & (colors[:, 0] > 0.35)
-            & (colors[:, 1] > colors[:, 0] * 0.72)
-            & (colors[:, 2] > colors[:, 0] * 0.72)
-        )
-        all_arm_ids = [
-            i for i, name in enumerate(names)
+        # No triangle may bridge two separately modelled components, and
+        # component vertices are never welded together at a joint seam.
+        triangle_parts = mesh.part_ids[mesh.faces]
+        self.assertTrue(np.all(triangle_parts == triangle_parts[:, :1]))
+        used_parts = set(int(value) for value in np.unique(mesh.part_ids))
+        self.assertEqual(used_parts, set(range(len(mesh.part_names))))
+        part_index = {name: index for index, name in enumerate(mesh.part_names)}
+
+        def assert_part_weights(part_name, expected):
+            self.assertIn(part_name, part_index, f"missing independent mesh {part_name}")
+            rows = mesh.part_ids == part_index[part_name]
+            self.assertGreater(int(np.count_nonzero(rows)), 20, part_name)
+            expected_row = np.zeros(len(mesh.bone_names), dtype=np.float32)
+            for bone_name, weight in expected.items():
+                expected_row[mesh.bone_names.index(bone_name)] = weight
+            np.testing.assert_allclose(
+                mesh.weights[rows],
+                np.broadcast_to(expected_row, (int(np.count_nonzero(rows)), len(expected_row))),
+                atol=1e-6,
+                err_msg=f"{part_name} has an unexpected skin influence",
+            )
+
+        # Left and right arms are six independent articulated pieces, plus
+        # individually owned fingers. Joint spheres blend only their adjacent
+        # segments; the upper arm/forearm/hand never share a skin influence.
+        for side in ("L", "R"):
+            upper = f"{side}_upperarm"
+            fore = f"{side}_forearm"
+            hand = f"{side}_hand"
+            assert_part_weights(f"shoulder_{side}", {upper: 1.0})
+            assert_part_weights(f"upperarm_{side}", {upper: 1.0})
+            assert_part_weights(f"elbow_{side}", {upper: 0.50, fore: 0.50})
+            assert_part_weights(f"forearm_{side}", {fore: 1.0})
+            assert_part_weights(f"wrist_{side}", {fore: 0.50, hand: 0.50})
+            assert_part_weights(f"hand_{side}", {hand: 1.0})
+            assert_part_weights(f"thumb_{side}", {hand: 1.0})
+            for finger_index in range(4):
+                assert_part_weights(f"finger_{side}_{finger_index}", {hand: 1.0})
+
+        # Legs use the same segment/joint contract.
+        for side in ("L", "R"):
+            thigh = f"{side}_thigh"
+            calf = f"{side}_calf"
+            foot = f"{side}_foot"
+            assert_part_weights(f"hip_{side}", {thigh: 1.0})
+            assert_part_weights(f"thigh_{side}", {thigh: 1.0})
+            assert_part_weights(f"knee_{side}", {thigh: 0.50, calf: 0.50})
+            assert_part_weights(f"calf_{side}", {calf: 1.0})
+            assert_part_weights(f"ankle_{side}", {calf: 0.50, foot: 0.50})
+            assert_part_weights(f"foot_{side}", {foot: 1.0})
+
+        # The trunk/armor is never influenced by arm bones, even where an
+        # arm socket overlaps the chest or a relaxed arm sits near the pelvis.
+        arm_bones = [
+            index for index, name in enumerate(mesh.bone_names)
             if name.endswith("_upperarm") or name.endswith("_forearm") or name.endswith("_hand")
         ]
-        self.assertGreater(int(np.count_nonzero(ivory_mask)), 0)
-        self.assertLess(
-            float(mesh.weights[ivory_mask][:, all_arm_ids].max()),
-            1e-6,
-            "ivory hip/pelvis shells are being pulled by arm bones",
-        )
+        for body_part in (
+            "pelvis_core", "abdomen_core", "chest_core", "chest_yoke",
+            "pectoral_L", "pectoral_R", "head_shell", "jaw",
+        ):
+            rows = mesh.part_ids == part_index[body_part]
+            self.assertLess(
+                float(mesh.weights[rows][:, arm_bones].max()),
+                1e-6,
+                f"{body_part} is being pulled by an arm bone",
+            )
 
         skinned, normals = viewer.skin_humanoid(mesh, pose)
         self.assertTrue(np.all(np.isfinite(skinned)))
