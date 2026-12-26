@@ -63,6 +63,7 @@ def main() -> None:
     # Running gait should retain meaningful leg travel and restrained upper-body motion.
     state = pose.ControllerState()
     ankle_heights, knee_forward, arm_swing = [[], []], [[], []], [[], []]
+    wrist_lift, elbow_outward = [[], []], [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
     for data in run_samples:
@@ -72,10 +73,15 @@ def main() -> None:
             ankle_heights[side].append(float(data["ankles"][side][1]))
             knee_forward[side].append(float(data["knees"][side][2]))
             arm_swing[side].append(float(data["wrists"][side][2]))
+            wrist_lift[side].append(float(data["wrists"][side][1] - data["pelvis"][1]))
+            sign = -1.0 if side == 0 else 1.0
+            elbow_outward[side].append(float((data["elbows"][side][0] - data["shoulders"][side][0]) * sign))
     for side in range(2):
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(arm_swing[side]) - min(arm_swing[side]) > 0.08, f"arm {side}: insufficient counter-swing"
+        assert min(wrist_lift[side]) > 0.08, f"arm {side}: wrist collapsed to hip height"
+        assert min(elbow_outward[side]) > 0.035, f"arm {side}: elbow folded into torso"
     assert max_abs_foot_pitch < 0.42, f"foot pitch too extreme: {max_abs_foot_pitch:.3f}"
     assert max_abs_torso_lean < 0.45, f"torso lean too extreme: {max_abs_torso_lean:.3f}"
 
