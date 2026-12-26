@@ -1212,7 +1212,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         bend_sign = 1.0 if fore_aft >= 0.0 else -1.0
         arm_bend = (
             -torso_fwd * (bend_sign * 0.68)
-            + torso_right * (sign * 0.07)
+            + torso_right * (sign * 0.13)
             + np.array([0.0, 0.025, 0.0])
         )
         if air_blend > 0.0:
