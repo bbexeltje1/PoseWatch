@@ -199,6 +199,10 @@ class AnimationProfileTests(unittest.TestCase):
             arm_mask = (y > 1.02) & (sign * x > 0.17)
             leg_mask = (y < 0.94) & (sign * x > 0.065)
             opposite = "R" if prefix == "L" else "L"
+            own_arm = [
+                i for i, name in enumerate(names)
+                if name in {prefix + "_upperarm", prefix + "_forearm", prefix + "_hand"}
+            ]
             opposite_arm = [
                 i for i, name in enumerate(names)
                 if name in {opposite + "_upperarm", opposite + "_forearm", opposite + "_hand"}
@@ -209,8 +213,35 @@ class AnimationProfileTests(unittest.TestCase):
             ]
             self.assertGreater(int(np.count_nonzero(arm_mask)), 0)
             self.assertGreater(int(np.count_nonzero(leg_mask)), 0)
+            self.assertGreater(
+                float(mesh.weights[arm_mask][:, own_arm].sum(axis=1).mean()),
+                0.20,
+                f"{prefix} arm surface is not driven by its own arm chain",
+            )
             self.assertLess(float(mesh.weights[arm_mask][:, opposite_arm].max()), 1e-6)
             self.assertLess(float(mesh.weights[leg_mask][:, opposite_leg].max()), 1e-6)
+
+        # The ivory pelvis/hip/leg shells are separate surfaces. No vertex on
+        # those panels may inherit an upper-arm, forearm or hand influence.
+        colors = mesh.bind_colors
+        ivory_mask = (
+            (vertices[:, 1] > 0.72)
+            & (vertices[:, 1] < 1.30)
+            & (np.abs(x) > 0.08)
+            & (colors[:, 0] > 0.35)
+            & (colors[:, 1] > colors[:, 0] * 0.72)
+            & (colors[:, 2] > colors[:, 0] * 0.72)
+        )
+        all_arm_ids = [
+            i for i, name in enumerate(names)
+            if name.endswith("_upperarm") or name.endswith("_forearm") or name.endswith("_hand")
+        ]
+        self.assertGreater(int(np.count_nonzero(ivory_mask)), 0)
+        self.assertLess(
+            float(mesh.weights[ivory_mask][:, all_arm_ids].max()),
+            1e-6,
+            "ivory hip/pelvis shells are being pulled by arm bones",
+        )
 
         skinned, normals = viewer.skin_humanoid(mesh, pose)
         self.assertTrue(np.all(np.isfinite(skinned)))
