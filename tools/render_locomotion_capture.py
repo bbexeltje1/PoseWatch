@@ -133,7 +133,10 @@ def render():
         for name, mode, _ in modes:
             state = states[name]
             pose.step_controller(state, ctrl, mode, None, dt, False)
-            poses[name] = pose.build_pose(state, ctrl, cfg)\n            if name == "IDLE" and bind_pose is None:\n                bind_pose = poses[name]\n                character_mesh = build_humanoid(bind_pose)
+            poses[name] = pose.build_pose(state, ctrl, cfg)
+            if name == "IDLE" and bind_pose is None:
+                bind_pose = poses[name]
+                character_mesh = build_humanoid(bind_pose)
 
         image = Image.new("RGB", (WIDTH, HEIGHT), BG)
         draw = ImageDraw.Draw(image)
