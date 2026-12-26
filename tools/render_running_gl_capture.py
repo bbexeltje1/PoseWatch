@@ -25,9 +25,9 @@ from procedural_body import build_humanoid, skin_humanoid  # noqa: E402
 
 WIDTH, HEIGHT = 1100, 1120
 FPS, FRAME_COUNT = 30, 60
-CAPTURE_VERSION = "v0.12"
+CAPTURE_VERSION = "v0.13"
 TARGET = np.array([0.0, 0.98, 0.0], dtype=np.float64)
-EYE = TARGET + np.array([5.2, 1.15, -3.0], dtype=np.float64)
+EYE = TARGET + np.array([5.8, 1.15, -1.8], dtype=np.float64)
 
 BG = (12, 18, 27)
 TEXT = (235, 241, 248)
