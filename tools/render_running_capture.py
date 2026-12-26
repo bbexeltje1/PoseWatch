@@ -18,7 +18,7 @@ from procedural_body import build_humanoid, skin_humanoid  # noqa: E402
 
 WIDTH, HEIGHT = 1100, 1120
 FPS, FRAME_COUNT = 30, 60
-CAPTURE_VERSION = "v0.8"
+CAPTURE_VERSION = "v0.9"
 
 BG_TOP = (13, 19, 28)
 BG_BOTTOM = (22, 30, 42)
@@ -54,7 +54,7 @@ SMALL = load_font(14)
 
 def camera_basis():
     target = np.array([0.0, 0.98, 0.0], dtype=np.float64)
-    eye = target + np.array([5.0, 1.25, -3.5], dtype=np.float64)
+    eye = target + np.array([4.3, 1.20, -4.5], dtype=np.float64)
     delta = target - eye
     distance = float(np.linalg.norm(delta))
     forward = delta / distance
