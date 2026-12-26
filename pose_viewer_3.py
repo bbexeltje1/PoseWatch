@@ -1208,22 +1208,20 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             wrist_direction = safe_norm(wrist_offset, torso_fwd)
             req_wrist = shoulder + wrist_direction * min_run_reach
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
-        # Keep the elbow just outside the rib cage while it bends opposite
-        # the hand's front/back stroke. The phase response is smooth, so the
-        # hinge never snaps across the torso or curls both arms behind the back.
+        # Build the elbow pole directly in the sagittal running plane. The
+        # cross product is perpendicular to the shoulder-wrist axis by
+        # construction, so the IK solver cannot turn the bend into a lateral
+        # wing. Its sign changes smoothly with the hand's front/back stroke.
+        arm_axis = safe_norm(wrist - shoulder, torso_fwd)
+        sagittal_bend = safe_norm(np.cross(torso_right, arm_axis), torso_fwd)
         bend_fraction = math.tanh(fore_aft / 0.12)
         arm_bend = (
-            -torso_fwd * (0.38 * bend_fraction)
-            + torso_right * (sign * 0.14)
-            + np.array([0.0, 0.035, 0.0])
+            -sagittal_bend * bend_fraction
+            + torso_fwd * (0.24 * (1.0 - bend_fraction * bend_fraction))
         )
         if air_blend > 0.0:
-            arm_bend += torso_fwd * (0.18 * air_blend) + np.array([0.0, 0.035 * air_blend, 0.0])
-        # Do not let the elbow pole carry a local-right component. Its only job
-        # is to choose the bend within the sagittal plane; lateral spread comes
-        # from the arm root and wrist target, not from an extra IK shove.
-        arm_bend -= torso_right * float(np.dot(arm_bend, torso_right))
-        arm_bend = safe_norm(arm_bend, torso_fwd)
+            arm_bend += torso_fwd * (0.18 * air_blend)
+        arm_bend = safe_norm(arm_bend, sagittal_bend)
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
