@@ -1180,7 +1180,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # the hand drop into the pelvis during the middle of the stride.
         lateral = sign * (0.150 + 0.025 * gait_activity + 0.006 * air_blend)
         rest_drop = 0.55
-        gait_drop = 0.29
+        gait_drop = 0.31
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward.
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
@@ -1308,7 +1308,12 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 shoulder, wrist, upper_arm, lower_arm, arm_bend
             )
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
-        tip = wrist + fore_dir * (lower_arm * min(cfg.hand_tip_forearm_fraction, 0.20)) + torso_fwd * cfg.hand_tip_forward_offset_m
+        tip = (
+            wrist
+            + fore_dir * (lower_arm * min(cfg.hand_tip_forearm_fraction, 0.20))
+            + torso_fwd * cfg.hand_tip_forward_offset_m
+            + np.array([0.0, 0.020 * gait_activity, 0.0])
+        )
 
         clavicles.append(clavicle)
         shoulders.append(shoulder)
