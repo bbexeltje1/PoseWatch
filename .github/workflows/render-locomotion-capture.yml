@@ -67,5 +67,6 @@ jobs:
             captures/four-gait-comparison-v*.gif
             captures/jump-cycle-v*.gif
             captures/jump-cycle-v*-preview.png
+            captures/jump-cycle-v*-contact-sheet.png
           if-no-files-found: error
           retention-days: 30
