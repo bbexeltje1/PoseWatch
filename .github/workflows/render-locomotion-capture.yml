@@ -68,6 +68,10 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a python tools/render_running_gl_capture.py
 
+      - name: Create fast diagnostic motion contact sheet
+        if: github.event_name == 'push' || inputs.quality == 'fast' || steps.gait_validation.outcome != 'success'
+        run: python tools/create_running_contact_sheet.py --fast
+
       # Full 60-frame capture is opt-in and only published after validation passes.
       - name: Render full-quality running GIF
         if: github.event_name == 'workflow_dispatch' && inputs.quality == 'full' && steps.gait_validation.outcome == 'success'
@@ -109,6 +113,7 @@ jobs:
           path: |
             captures/running-cycle-fast-preview.gif
             captures/running-cycle-fast-preview.png
+            captures/running-cycle-fast-contact-sheet.png
             captures/running-cycle-v0.30.gif
             captures/running-cycle-v0.30-preview.png
             captures/running-cycle-contact-sheet-v0.30.png
