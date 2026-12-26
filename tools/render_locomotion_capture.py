@@ -18,7 +18,7 @@ from procedural_body import build_humanoid, skin_humanoid
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.31"  # Reviewed arm-pose target revision
+CAPTURE_VERSION = "v0.32"  # Android Maxim material/face mesh pass
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -68,11 +68,17 @@ def shade(rgb, normal, accent):
         n /= length
     light = np.array([0.30, 0.82, -0.50], dtype=np.float64)
     light /= np.linalg.norm(light)
-    # Marching-cubes normals can be oriented either way depending on field
-    # convention; two-sided diffuse keeps the whole surface consistently lit.
+    view = np.array([0.0, 0.18, 1.0], dtype=np.float64)
+    view /= np.linalg.norm(view)
+    half_vector = light + view
+    half_vector /= max(float(np.linalg.norm(half_vector)), 1e-8)
+
+    # Broad polymer highlights preserve sculpted anatomy without looking like chrome.
     diffuse = abs(float(np.dot(n, light)))
-    intensity = 0.46 + 0.54 * diffuse
-    return tuple(max(0, min(255, int(c * intensity))) for c in rgb)
+    specular = max(float(np.dot(n, half_vector)), 0.0) ** 24
+    intensity = 0.50 + 0.50 * diffuse
+    highlight = 34.0 * specular
+    return tuple(max(0, min(255, int(c * intensity + highlight))) for c in rgb)
 
 
 def render_mesh(draw, state, pose_data, mesh, panel_box, accent):
@@ -98,14 +104,19 @@ def render_mesh(draw, state, pose_data, mesh, panel_box, accent):
     valid = np.all(depths[faces] > 0.1, axis=1)
     faces = faces[valid]
     triangles = []
-    skin = (0.72, 0.76, 0.81)
+    # The same skinned mesh used by the interactive viewer carries per-vertex
+    # material colours. Face averaging is deliberately per-vertex so colour
+    # regions follow the anatomy rather than being assigned per body part.
+    vertex_colors = mesh.bind_colors
     for face in faces:
         points3 = camera[face]
         points = [(cx + focal*px/(pz+camera_distance),
                    ground_y - focal*(py-target_up)/(pz+camera_distance))
                   for px, py, pz in points3]
         normal = np.mean(normals[face], axis=0)
-        color = shade(tuple(int(v*255) for v in skin), normal, accent)
+        material = np.mean(vertex_colors[face], axis=0)
+        base_rgb = tuple(int(max(0.0, min(1.0, float(v))) * 255) for v in material)
+        color = shade(base_rgb, normal, accent)
         triangles.append((float(np.mean(depths[face])), points, color))
     triangles.sort(key=lambda item: item[0], reverse=True)
     for _, points, color in triangles:
