@@ -139,16 +139,22 @@ def _bones(p):
     return bones
 
 
-def _skin_weights(vertices, bones, material_colors=None):
-    """Skin each arm from its own three-bone chain, with a soft shoulder seam.
+def _skin_weights(vertices, bones, arm_surface_distances):
+    """Weight each arm only from its own tagged SDF surface.
 
-    A global nearest-four-bones pass let the forearms/hands borrow pelvis and
-    thigh influences when the hands passed the waist. That dragged the wrists
-    back onto the hips even though the pose controller was moving them. This
-    keeps the shoulder transition on the spine while the rest of each arm is
-    driven only by that side's upper-arm, forearm and hand bones.
+    Arm vertex ownership comes from the exact left/right arm volumes used to
+    construct the mesh. It does not depend on broad world-space boxes or orange
+    vertex colour, both of which also selected the flank and hip shells.
     """
     vertices = np.asarray(vertices, dtype=np.float64)
+    arm_surface_distances = tuple(
+        np.asarray(values, dtype=np.float64) for values in arm_surface_distances
+    )
+    if len(arm_surface_distances) != 2 or any(
+        values.shape != (len(vertices),) for values in arm_surface_distances
+    ):
+        raise ValueError("Expected one SDF distance value per vertex for each arm.")
+
     bone_names = [item[0] for item in bones]
     bone_index = {name: index for index, name in enumerate(bone_names)}
     distances = []
@@ -165,115 +171,90 @@ def _skin_weights(vertices, bones, material_colors=None):
         distances.append(
             np.linalg.norm(vertices - nearest, axis=1) / max(radius, 0.035)
         )
-    distance = np.stack(distances, axis=1)
-    x, y = vertices[:, 0], vertices[:, 1]
-    if material_colors is None:
-        orange_surface = np.ones(len(vertices), dtype=bool)
-    else:
-        material_colors = np.asarray(material_colors, dtype=np.float64)
-        # In this reference, the arms and hands are orange. Ivory hip plates,
-        # pelvis shells and leg panels must never be dragged by arm deformers.
-        orange_surface = (
-            (material_colors[:, 0] > 0.58)
-            & (material_colors[:, 0] > material_colors[:, 1] * 1.55)
-            & (material_colors[:, 0] > material_colors[:, 2] * 2.4)
-        )
+    bone_distances = np.stack(distances, axis=1)
+
+    arm_names_by_side = (
+        ("L_upperarm", "L_forearm", "L_hand"),
+        ("R_upperarm", "R_forearm", "R_hand"),
+    )
+    arm_ids_by_side = [
+        [bone_index[name] for name in names if name in bone_index]
+        for names in arm_names_by_side
+    ]
+    arm_ids_all = sorted({index for values in arm_ids_by_side for index in values})
+    if any(len(values) != 3 for values in arm_ids_by_side):
+        raise ValueError("The procedural rig must contain both complete three-bone arm chains.")
+
+    # The general body pass is deliberately forbidden from assigning arm bones.
+    # This is the key guard that keeps orange arm motion from pulling ivory hip,
+    # pelvis or thigh geometry when the hand passes close to the waist.
+    body_ids = np.asarray(
+        [index for index in range(len(bones)) if index not in arm_ids_all],
+        dtype=np.int32,
+    )
+    body_distances = bone_distances[:, body_ids]
+    influence_count = min(4, len(body_ids))
+    chosen_local = np.argpartition(body_distances, influence_count - 1, axis=1)[:, :influence_count]
+    chosen_distance = np.take_along_axis(body_distances, chosen_local, axis=1)
+    raw = 1.0 / np.maximum(chosen_distance + 0.04, 1e-5) ** 3
+    local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
+    chosen_bones = body_ids[chosen_local]
+
+    weights = np.zeros((len(vertices), len(bones)), dtype=np.float32)
+    np.put_along_axis(weights, chosen_bones, local.astype(np.float32), axis=1)
 
     def assign_rows(rows, candidates):
         rows = np.asarray(rows, dtype=np.int64)
         candidates = np.asarray(candidates, dtype=np.int64)
         if rows.size == 0 or candidates.size == 0:
             return
-        d = distance[np.ix_(rows, candidates)]
+        d = bone_distances[np.ix_(rows, candidates)]
         count = min(4, len(candidates))
         selected = np.argpartition(d, count - 1, axis=1)[:, :count]
         selected_distance = np.take_along_axis(d, selected, axis=1)
-        raw = 1.0 / np.maximum(selected_distance + 0.04, 1e-5) ** 3
-        local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
+        raw_weights = 1.0 / np.maximum(selected_distance + 0.04, 1e-5) ** 3
+        local_weights = raw_weights / np.maximum(raw_weights.sum(axis=1, keepdims=True), 1e-9)
         selected_bones = candidates[selected]
         row_weights = np.zeros((len(rows), len(bones)), dtype=np.float32)
         np.put_along_axis(
-            row_weights, selected_bones, local.astype(np.float32), axis=1
+            row_weights, selected_bones, local_weights.astype(np.float32), axis=1
         )
         weights[rows] = row_weights
 
-    # Before the global pass, forbid opposite-side limb deformers in each
-    # limb's spatial region. Arm rows are later assigned more tightly below.
-    for sign, prefix, opposite in ((-1.0, "L", "R"), (1.0, "R", "L")):
-        opposite_arm_ids = [
-            bone_index[name] for name in (
-                opposite + "_upperarm", opposite + "_forearm", opposite + "_hand"
-            ) if name in bone_index
-        ]
-        opposite_leg_ids = [
-            bone_index[name] for name in (
-                opposite + "_thigh", opposite + "_calf", opposite + "_foot"
-            ) if name in bone_index
-        ]
-        arm_rows = np.flatnonzero((y > 0.92) & (sign * x > 0.16))
-        leg_rows = np.flatnonzero((y < 0.94) & (sign * x > 0.065))
-        if len(arm_rows) and opposite_arm_ids:
-            distance[np.ix_(arm_rows, opposite_arm_ids)] = np.inf
-        if len(leg_rows) and opposite_leg_ids:
-            distance[np.ix_(leg_rows, opposite_leg_ids)] = np.inf
-
-    # Start with a conservative global pass for the torso/head and as a
-    # fallback for the fused shoulder, hip and knee transition vertices.
-    influence_count = min(4, len(bones))
-    ids = np.argpartition(distance, influence_count - 1, axis=1)[:, :influence_count]
-    nearest = np.take_along_axis(distance, ids, axis=1)
-    raw = 1.0 / np.maximum(nearest + 0.04, 1e-5) ** 3
-    local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
-    weights = np.zeros((len(vertices), len(bones)), dtype=np.float32)
-    np.put_along_axis(weights, ids, local.astype(np.float32), axis=1)
-
+    x, y = vertices[:, 0], vertices[:, 1]
     spine_id = bone_index.get("spine")
-    torso_ids = [
-        bone_index[name] for name in ("root", "spine", "neck", "head")
-        if name in bone_index
-    ]
-
-    for sign, prefix in ((-1.0, "L"), (1.0, "R")):
-        arm_names = (prefix + "_upperarm", prefix + "_forearm", prefix + "_hand")
-        arm_ids = [bone_index[name] for name in arm_names if name in bone_index]
-        if len(arm_ids) != 3:
-            continue
-
-        arm_distance = np.min(distance[:, arm_ids], axis=1)
-        torso_distance = np.min(distance[:, torso_ids], axis=1)
-        # Include the hand through its lower swing near the waist. The distance
-        # test prevents the outer torso from being classified as an arm.
+    for side, sign in enumerate((-1.0, 1.0)):
+        arm_distance = arm_surface_distances[side]
+        # At a fused shoulder seam the arm SDF can be slightly inside the body
+        # surface. A narrow signed-distance band includes that seam but excludes
+        # the waist, hip plates and thighs even when they are nearby in the bind pose.
         arm_mask = (
-            orange_surface
-            & (y > 0.84)
-            & (sign * x > 0.16)
-            & (arm_distance < 2.4)
-            & (arm_distance <= torso_distance * 0.90 + 0.12)
+            (arm_distance <= 0.075)
+            & (arm_distance >= -0.12)
+            & (y > 0.82)
+            & (sign * x > 0.12)
         )
         arm_rows = np.flatnonzero(arm_mask)
 
-        # The fused shoulder cap blends softly into the chest/spine. Below the
-        # shoulder, no pelvis, thigh, opposite arm or torso bone may pull the arm.
         shoulder_rows = np.flatnonzero(
-            arm_mask & (y > 1.32) & (sign * x < 0.34)
+            arm_mask & (y > 1.32) & (sign * x < 0.38)
         )
         forearm_rows = np.setdiff1d(arm_rows, shoulder_rows, assume_unique=True)
-        assign_rows(forearm_rows, arm_ids)
+        assign_rows(forearm_rows, arm_ids_by_side[side])
         if spine_id is not None:
-            assign_rows(shoulder_rows, arm_ids + [spine_id])
+            assign_rows(shoulder_rows, arm_ids_by_side[side] + [spine_id])
         else:
-            assign_rows(shoulder_rows, arm_ids)
+            assign_rows(shoulder_rows, arm_ids_by_side[side])
 
-    # Keep left/right leg deformers separate while allowing the root influence
-    # to blend through the top of each thigh.
-    for sign, prefix, opposite in ((-1.0, "L", "R"), (1.0, "R", "L")):
+    # The legs keep independent left/right chains with a small root transition.
+    for sign, prefix in ((-1.0, "L"), (1.0, "R")):
         leg_names = (prefix + "_thigh", prefix + "_calf", prefix + "_foot")
-        opposite_names = (opposite + "_thigh", opposite + "_calf", opposite + "_foot")
         leg_ids = [bone_index[name] for name in leg_names if name in bone_index]
-        opposite_ids = [bone_index[name] for name in opposite_names if name in bone_index]
         leg_rows = np.flatnonzero((y < 0.94) & (sign * x > 0.065))
-        if len(leg_rows) and len(leg_ids):
-            assign_rows(leg_rows, leg_ids + ([bone_index["root"]] if "root" in bone_index else []))
+        if leg_rows.size and leg_ids:
+            root_ids = [bone_index["root"]] if "root" in bone_index else []
+            assign_rows(leg_rows, leg_ids + root_ids)
+
     weights /= np.maximum(weights.sum(axis=1, keepdims=True), 1e-8)
     return weights
 
@@ -291,6 +272,8 @@ def build_humanoid(p):
     groups = {
         "orange": [],
         "orange_light": [],
+        "arm_l": [],
+        "arm_r": [],
         "neck": [],
         "ivory": [],
         "face": [],
@@ -367,8 +350,9 @@ def build_humanoid(p):
     # Smooth orange upper arms, forearms, palms and hands. Joint transitions
     # overlap far enough that the final skin has no exposed tube ends.
     for side in range(2):
-        ell_bone("orange", shoulders[side], elbows[side], 0.060, 0.052, 0.030, ORANGE)
-        ell_bone("orange", elbows[side], wrists[side], 0.047, 0.042, 0.028, ORANGE)
+        arm_group = "arm_l" if side == 0 else "arm_r"
+        ell_bone(arm_group, shoulders[side], elbows[side], 0.060, 0.052, 0.030, ORANGE)
+        ell_bone(arm_group, elbows[side], wrists[side], 0.047, 0.042, 0.028, ORANGE)
         arm_axis = hands[side] - wrists[side]
         arm_length = max(float(np.linalg.norm(arm_axis)), 1e-6)
         hand_dir = arm_axis / arm_length
@@ -377,7 +361,7 @@ def build_humanoid(p):
         # fins at speed and distracted from the running silhouette.
         hand_end = hands[side] + hand_dir * 0.018
         ell_bone(
-            "orange",
+            arm_group,
             wrists[side] + hand_dir * 0.006,
             hand_end,
             0.031,
@@ -541,10 +525,13 @@ def build_humanoid(p):
     # Evaluate each material group's SDF only at surface vertices. This keeps
     # the material layout continuous and prevents detached per-part colour blobs.
     point_groups = []
+    point_group_sdf = {}
     group_names = list(group_volumes.keys())
     for group in group_names:
         point_distances = [eval_points(shape, vertices) for shape in groups[group]]
-        point_groups.append(combine(point_distances, 0.018))
+        group_sdf = combine(point_distances, 0.018)
+        point_groups.append(group_sdf)
+        point_group_sdf[group] = group_sdf
     distances = np.stack([np.abs(v) for v in point_groups], axis=1)
     material_weights = np.exp(-distances / 0.020)
     material_weights /= np.maximum(material_weights.sum(axis=1, keepdims=True), 1e-9)
@@ -567,7 +554,11 @@ def build_humanoid(p):
         matrix[:3, :3] = _frame(start, end)
         matrix[:3, 3] = start
         bind_matrices.append(matrix)
-    weights = _skin_weights(vertices, bones, colors)
+    weights = _skin_weights(
+        vertices,
+        bones,
+        (point_group_sdf["arm_l"], point_group_sdf["arm_r"]),
+    )
 
     return SkinnedHumanoid(
         vertices.astype(np.float32),
