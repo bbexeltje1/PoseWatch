@@ -131,7 +131,7 @@ def render():
         for name, mode, _ in modes:
             state = states[name]
             pose.step_controller(state, ctrl, mode, None, dt, False)
-            poses[name] = pose.build_pose(state, ctrl, cfg)\n            if name == "IDLE" and bind_pose is None:\n                bind_pose = {key: (value.copy() if isinstance(value, np.ndarray) else [x.copy() for x in value] if isinstance(value, list) else value) for key, value in poses[name].items()}\n                character_mesh = build_humanoid(bind_pose)
+            poses[name] = pose.build_pose(state, ctrl, cfg)\n            if name == "IDLE" and bind_pose is None:\n                bind_pose = poses[name]\n                character_mesh = build_humanoid(bind_pose)
 
         image = Image.new("RGB", (WIDTH, HEIGHT), BG)
         draw = ImageDraw.Draw(image)
