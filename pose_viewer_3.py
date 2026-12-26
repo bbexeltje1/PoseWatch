@@ -1165,29 +1165,29 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # Natural arm carriage: relaxed hands near the upper thigh at rest;
         # fore/aft swing grows with speed while the elbow remains flexed.
         walk_swing = 0.15
-        run_swing = 0.42 * (1.0 - sprint_blend) + 0.45 * sprint_blend
+        run_swing = 0.37 * (1.0 - sprint_blend) + 0.40 * sprint_blend
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
         fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
-        gait_drop = 0.15 * (1.0 - run_blend) + 0.13 * run_blend
+        gait_drop = 0.09 * (1.0 - run_blend) + 0.07 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # Give the wrist a shallow elliptical path: it rises on the forward
         # stroke and has a little more vertical travel as it passes the side of
         # the body. This keeps the elbow flexed instead of folding the hand into
         # the shoulder when the fore/aft component crosses zero.
         swing_fraction = min(1.0, abs(math.cos(arm_phase)))
-        side_arc = (1.0 - swing_fraction) * 0.14 * gait_activity
+        side_arc = (1.0 - swing_fraction) * 0.05 * gait_activity
         wrist_drop += side_arc
-        forward_lift = max(0.0, fore_aft) * 0.18 * gait_activity
+        forward_lift = max(0.0, fore_aft) * 0.08 * gait_activity
         wrist_drop -= forward_lift
         # During a jump the hands reach forward and moderately upward.
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
         wrist_drop = wrist_drop * (1.0 - air_blend) - air_blend * (0.10 + 0.035 * jump_rise)
         wrist_drop = clamp(wrist_drop, -0.22, 0.42)
-        lateral = sign * (0.050 + 0.018 * gait_activity + 0.004 * air_blend)
+        lateral = sign * (0.030 + 0.008 * gait_activity + 0.004 * air_blend)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
@@ -1196,9 +1196,9 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # dragging both hands toward the pelvis.
         bend_sign = 1.0 if fore_aft >= 0.0 else -1.0
         arm_bend = (
-            -torso_fwd * (bend_sign * 0.62)
-            + torso_right * (sign * 0.13)
-            + np.array([0.0, 0.035, 0.0])
+            -torso_fwd * (bend_sign * 0.68)
+            + torso_right * (sign * 0.07)
+            + np.array([0.0, 0.025, 0.0])
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
