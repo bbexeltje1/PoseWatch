@@ -123,7 +123,9 @@ def render():
         ("SPRINT", "Sprint", "6.2 m/s  •  faster cadence  •  compact recovery"),
     ]
     states = {name: pose.ControllerState() for name, _, _ in modes}
-    frames = []\n    bind_pose = None\n    character_mesh = None
+    frames = []
+    bind_pose = None
+    character_mesh = None
 
     for frame_index in range(FRAME_COUNT):
         dt = 1.0 / FPS
