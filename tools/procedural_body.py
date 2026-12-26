@@ -253,20 +253,19 @@ def build_humanoid(p):
         arm_axis = hands[side] - wrists[side]
         arm_length = max(float(np.linalg.norm(arm_axis)), 1e-6)
         hand_dir = arm_axis / arm_length
-        palm_center = wrists[side] + arm_axis * 0.38
-        ell("orange", palm_center, (0.036, 0.050, 0.027), ORANGE)
-        # A compact palm with five tapered fingers follows the existing hand bone.
-        side_axis = np.array([1.0 if side else -1.0, 0.0, 0.0])
-        finger_base = hands[side] + hand_dir * 0.006
-        for finger_index in range(4):
-            spread = (finger_index - 1.5) * 0.012
-            start = finger_base + side_axis * spread
-            end = start + hand_dir * (0.052 - abs(finger_index - 1.5) * 0.004)
-            end += np.array([0.0, -0.004, -0.006])
-            cap("orange", start, end, 0.008, 0.0055, ORANGE)
-        thumb_start = palm_center + side_axis * 0.026
-        thumb_end = thumb_start + hand_dir * 0.035 - side_axis * 0.024
-        cap("orange", thumb_start, thumb_end, 0.010, 0.006, ORANGE)
+        # A compact, tapered mitten follows the wrist/hand axis. Avoid separate
+        # finger lofts here: their blended skin weights produced sharp orange
+        # fins at speed and distracted from the running silhouette.
+        hand_end = hands[side] + hand_dir * 0.018
+        ell_bone(
+            "orange",
+            wrists[side] + hand_dir * 0.006,
+            hand_end,
+            0.031,
+            0.023,
+            0.008,
+            ORANGE,
+        )
 
     # Ivory ceramic shoulder yoke, rounded caps, outer hip pieces, legs,
     # knee shells and shaped feet. Every piece is joined to its neighbour.
