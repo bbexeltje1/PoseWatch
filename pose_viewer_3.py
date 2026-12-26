@@ -1174,9 +1174,13 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         rest_drop = 0.55
         gait_drop = 0.15 * (1.0 - run_blend) + 0.13 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
-        # On the forward half of the arm swing, lift the hand toward the lower
-        # chest. The backward half stays above the waist; neither hand is allowed
-        # to collapse into the hip silhouette during a full-speed run.
+        # Give the wrist a shallow elliptical path: it rises on the forward
+        # stroke and has a little more vertical travel as it passes the side of
+        # the body. This keeps the elbow flexed instead of folding the hand into
+        # the shoulder when the fore/aft component crosses zero.
+        swing_fraction = min(1.0, abs(math.cos(arm_phase)))
+        side_arc = (1.0 - swing_fraction) * 0.14 * gait_activity
+        wrist_drop += side_arc
         forward_lift = max(0.0, fore_aft) * 0.18 * gait_activity
         wrist_drop -= forward_lift
         # During a jump the hands reach forward and moderately upward.
