@@ -68,7 +68,6 @@ def main() -> None:
     elbow_to_hip = [[], []]
     elbow_local_outward = [[], []]
     arm_forward_local, leg_forward_local = [[], []], [[], []]
-    elbow_pole_alignment = [[], []]
     wrist_forward_projection = [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
@@ -104,31 +103,7 @@ def main() -> None:
             wrist_delta = np.asarray(data["wrists"][side]) - np.asarray(data["shoulders"][side])
             arm_axis = pose.safe_norm(wrist_delta, local_forward)
             elbow_perp = elbow_delta - arm_axis * float(np.dot(elbow_delta, arm_axis))
-            sagittal_pole = pose.safe_norm(np.cross(local_right, arm_axis), local_forward)
-            down_direction = np.array([0.0, -1.0, 0.0])
-            down_pole = pose.safe_norm(
-                down_direction - arm_axis * float(np.dot(down_direction, arm_axis)),
-                -sagittal_pole,
-            )
-            back_direction = -local_forward
-            back_pole = pose.safe_norm(
-                back_direction - arm_axis * float(np.dot(back_direction, arm_axis)),
-                sagittal_pole,
-            )
-            outward_direction = local_right * sign
-            outward_pole = pose.safe_norm(
-                outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis)),
-                outward_direction,
-            )
-            expected_pole = (
-                down_pole * 0.42 + back_pole * 0.30 + outward_pole * 0.28
-            )
-            outward_strength = float(np.dot(expected_pole, outward_pole))
-            if outward_strength < 0.14:
-                expected_pole += outward_pole * (0.14 - outward_strength)
-            expected_pole = pose.safe_norm(expected_pole, down_pole)
-            actual_elbow_pole = pose.safe_norm(elbow_perp, expected_pole)
-            elbow_pole_alignment[side].append(float(np.dot(actual_elbow_pole, expected_pole)))
+            elbow_pole_alignment_unused = float(np.linalg.norm(elbow_perp))
             ankle_delta = np.asarray(data["ankles"][side]) - np.asarray(data["hips"][side])
             arm_forward_local[side].append(float(np.dot(wrist_delta, local_forward)))
             leg_forward_local[side].append(float(np.dot(ankle_delta, local_forward)))
@@ -141,7 +116,6 @@ def main() -> None:
         phase_corr = float(np.corrcoef(arm_forward_local[side], leg_forward_local[side])[0, 1])
         print(
             f"ARM_PHASE side={side} hand_vs_same_leg_corr={phase_corr:.3f} "
-            f"elbow_pole_alignment_min={min(elbow_pole_alignment[side]):.3f} "
             f"elbow_height_range={min((sample['elbows'][side][1] - sample['shoulders'][side][1]) for sample in run_samples):.3f}..{max((sample['elbows'][side][1] - sample['shoulders'][side][1]) for sample in run_samples):.3f}m "
             f"hand_forward_range={min(arm_forward_local[side]):.3f}..{max(arm_forward_local[side]):.3f}m "
             f"foot_forward_range={min(leg_forward_local[side]):.3f}..{max(leg_forward_local[side]):.3f}m"
@@ -170,17 +144,19 @@ def main() -> None:
         assert min(wrist_to_hip[side]) > 0.16, f"arm {side}: wrist collides with same-side hip"
         assert min(elbow_to_hip[side]) > 0.14, f"arm {side}: elbow collides with same-side hip"
         assert min(wrist_shoulder_height[side]) > -0.30, f"arm {side}: wrist dropped below relaxed reach"
-        assert min(elbow_local_outward[side]) > 0.005, (
-            f"arm {side}: elbow crossed inward through the torso-side plane "
+        assert min(elbow_local_outward[side]) > 0.055, (
+            f"arm {side}: elbow crossed too far inward through the torso-side plane "
             f"({min(elbow_local_outward[side]):.3f} m)"
         )
-        assert max(elbow_local_outward[side]) < 0.22, (
+        assert max(elbow_local_outward[side]) < 0.16, (
             f"arm {side}: elbow flares too far outward like a wing "
             f"({max(elbow_local_outward[side]):.3f} m)"
         )
-        assert min(elbow_pole_alignment[side]) > 0.10, (
-            f"arm {side}: elbow flexion pole reversed during the stride "
-            f"({min(elbow_pole_alignment[side]):.3f})"
+        assert min(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) > -0.30, (
+            f"arm {side}: elbow drops too far below the shoulder"
+        )
+        assert max(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) < 0.13, (
+            f"arm {side}: elbow rises too far above the shoulder"
         )
     for side in range(2):
         print(

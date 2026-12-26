@@ -1223,19 +1223,55 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         rearward_direction = -torso_fwd
         rearward_bend = rearward_direction - arm_axis * float(np.dot(rearward_direction, arm_axis))
         rearward_bend = safe_norm(rearward_bend, outward_bend)
-        arm_bend = (
-            downward_bend * 0.42
-            + rearward_bend * 0.30
-            + outward_bend * 0.28
+        arm_bend = safe_norm(
+            downward_bend * 0.55 + rearward_bend * 0.45,
+            downward_bend,
         )
         if air_blend > 0.0:
-            arm_bend += torso_fwd * (0.18 * air_blend)
-        # Enforce only a small outward elbow component so the hinge clears the
-        # rib cage without the large sideward flare from a fixed lateral blend.
-        outward_component = float(np.dot(arm_bend, outward_bend))
-        if outward_component < 0.14:
-            arm_bend += outward_bend * (0.14 - outward_component)
-        arm_bend = safe_norm(arm_bend, downward_bend)
+            arm_bend = safe_norm(
+                arm_bend + torso_fwd * (0.18 * air_blend),
+                arm_bend,
+            )
+
+        # Solve the two-bone elbow with a bounded shoulder-local outward offset.
+        # This controls clearance geometrically while preserving both segment
+        # lengths, rather than pushing the elbow after IK and stretching bones.
+        arm_delta = wrist - shoulder
+        arm_distance = clamp(
+            float(np.linalg.norm(arm_delta)),
+            abs(upper_arm - lower_arm) + 1e-5,
+            upper_arm + lower_arm - 1e-5,
+        )
+        arm_direction = safe_norm(arm_delta, torso_fwd)
+        elbow_along = (
+            upper_arm * upper_arm - lower_arm * lower_arm + arm_distance * arm_distance
+        ) / (2.0 * arm_distance)
+        elbow_height = math.sqrt(max(upper_arm * upper_arm - elbow_along * elbow_along, 0.0))
+
+        outward_axis = safe_norm(torso_right * sign, torso_right)
+        axis_outward = float(np.dot(arm_direction, outward_axis))
+        outward_perpendicular = outward_axis - arm_direction * axis_outward
+        outward_perpendicular_length = float(np.linalg.norm(outward_perpendicular))
+        if elbow_height > 1e-6 and outward_perpendicular_length > 1e-6:
+            outward_perpendicular /= outward_perpendicular_length
+            desired_elbow_outward = 0.075 + 0.045 * gait_activity
+            required_pole_outward = (
+                desired_elbow_outward - elbow_along * axis_outward
+            ) / (elbow_height * outward_perpendicular_length)
+            required_pole_outward = clamp(required_pole_outward, -0.82, 0.82)
+
+            sagittal_axis = safe_norm(
+                np.cross(outward_axis, arm_direction),
+                downward_bend,
+            )
+            sagittal_sign = 1.0 if float(np.dot(arm_bend, sagittal_axis)) >= 0.0 else -1.0
+            sagittal_amount = math.sqrt(max(1.0 - required_pole_outward * required_pole_outward, 0.0))
+            arm_bend = safe_norm(
+                sagittal_axis * (sagittal_sign * sagittal_amount)
+                + outward_perpendicular * required_pole_outward,
+                arm_bend,
+            )
+
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
