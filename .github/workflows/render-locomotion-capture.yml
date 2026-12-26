@@ -9,6 +9,7 @@ on:
       - "pose_viewer_3.py"
       - "tools/procedural_body.py"
       - "tools/render_running_capture.py"
+      - "tools/render_running_gl_capture.py"
       - "tools/create_running_contact_sheet.py"
       - "tools/test_locomotion_gait.py"
       - "requirements.txt"
@@ -18,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: running-capture-${{ github.ref }}
+  group: running-gl-capture-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -30,6 +31,11 @@ jobs:
         with:
           ref: feat/android-maxim-posewatch
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install headless OpenGL runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglu1-mesa
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -44,8 +50,8 @@ jobs:
       - name: Validate locomotion and skinned mesh
         run: python tools/test_locomotion_gait.py
 
-      - name: Render one full-size running animation
-        run: python tools/render_running_capture.py
+      - name: Render one full-size running animation with the OpenGL depth buffer
+        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 python tools/render_running_gl_capture.py
 
       - name: Create running-cycle visual review sheet
         run: python tools/create_running_contact_sheet.py
@@ -75,10 +81,10 @@ jobs:
       - name: Upload the current running visual review
         uses: actions/upload-artifact@v4
         with:
-          name: posewatch-running-cycle-v0.9
+          name: posewatch-running-cycle-v0.10
           path: |
-            captures/running-cycle-v0.9.gif
-            captures/running-cycle-v0.9-preview.png
-            captures/running-cycle-contact-sheet-v0.9.png
+            captures/running-cycle-v0.10.gif
+            captures/running-cycle-v0.10-preview.png
+            captures/running-cycle-contact-sheet-v0.10.png
           if-no-files-found: error
           retention-days: 30
