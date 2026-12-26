@@ -1206,7 +1206,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # causing elbows to kick sideways and sweep into the hip silhouette.
         arm_bend = (
             -torso_fwd * 0.78
-            + torso_right * (sign * 0.045)
+            + torso_right * (sign * 0.12)
             + np.array([0.0, 0.055, 0.0])
         )
         if air_blend > 0.0:
