@@ -716,6 +716,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     sprint_blend = smoothstep(min(run_spd + 0.2, sprint_spd), sprint_spd, speed) if state.sprinting else 0.0
     gait_activity = smoothstep(0.05, 0.30, speed)
     air_blend = 0.0 if state.grounded else 1.0
+    jump_rise = air_blend * smoothstep(0.0, 2.0, state.velocity[1])
+    jump_apex = air_blend * (1.0 - clamp(abs(float(state.velocity[1])) / 2.8, 0.0, 1.0))
 
     stumble_env = 0.0
     stumble_impulse = 0.0
@@ -751,6 +753,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         0.025 * gait_activity
         + 0.085 * run_blend
         + 0.12 * sprint_blend
+        + 0.055 * jump_rise
         + state.lean_spring
         + stumble_env * 0.18
         - air_blend * 0.05
@@ -829,7 +832,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         flight_lift = (0.01 * run_blend + 0.02 * sprint_blend) * act_swing
         heel_tuck = (0.025 * gait_activity + 0.04 * run_blend + 0.05 * sprint_blend) * act_swing
         nbp_knee_lift = max(cfg.idle_knee_bend_bias, 0.0) * 0.09 * idle_factor
-        air_tuck = air_blend * (0.14 + 0.04 * sign)
+        air_tuck = air_blend * (0.16 + 0.10 * jump_apex + 0.025 * sign)
         ankle_h_eff = (
             (ankle_h + flight_lift + heel_tuck * 0.32) * gait_activity
             + (0.085 + nbp_knee_lift) * idle_factor
@@ -876,9 +879,9 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         )
         arc_out = abs(norm_travel) * 0.032 * gait_activity + air_blend * 0.075
         lat_reach = sign * (0.052 + arc_out)
-        arc_up = max(0.0, arm_swing) * 0.18 + air_blend * 0.05
+        arc_up = max(0.0, arm_swing) * 0.18 + air_blend * 0.05 + jump_rise * 0.10
         vert_arm = max(0.08, math.sqrt(max(wrist_reach * wrist_reach - arm_swing * arm_swing - lat_reach * lat_reach, 1e-5)) - arc_up)
-        req_wrist = shoulder + torso_fwd * arm_swing + torso_right * lat_reach + np.array([0.0, -vert_arm, 0.0])
+        req_wrist = shoulder + torso_fwd * arm_swing + torso_right * lat_reach + np.array([0.0, -vert_arm + air_blend * (0.22 + 0.08 * jump_rise), 0.0])
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         arm_bend = torso_right * (sign * 0.24) - torso_fwd * 0.88 + np.array([0.0, -0.22, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
