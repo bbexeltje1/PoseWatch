@@ -1174,22 +1174,17 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # opposite the same-side leg, so use the inverse cosine phase.
         fore_aft = -arm_dir * math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
-        # Keep a nearly constant shoulder-to-wrist reach through the run.
-        # The vertical part of this ellipse grows as the hand passes the side
-        # of the body and reduces on the forward/back strokes. That opens the
-        # elbow instead of curling the hand up toward the shoulder.
-        lateral = sign * (0.082 + 0.018 * gait_activity + 0.006 * air_blend)
+        # Keep the wrists near waist height while the hands swing fore/aft.
+        # The resulting shoulder-wrist distance opens the elbow without making
+        # the hand drop into the pelvis during the middle of the stride.
+        lateral = sign * (0.115 + 0.020 * gait_activity + 0.006 * air_blend)
         rest_drop = 0.55
-        arm_reach = 0.36 + 0.08 * run_blend + 0.02 * sprint_blend
-        gait_drop = math.sqrt(max(
-            arm_reach * arm_reach - fore_aft * fore_aft - lateral * lateral,
-            0.045 * 0.045,
-        ))
+        gait_drop = 0.33
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward.
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
         wrist_drop = wrist_drop * (1.0 - air_blend) - air_blend * (0.10 + 0.035 * jump_rise)
-        wrist_drop = clamp(wrist_drop, -0.12, 0.50)
+        wrist_drop = clamp(wrist_drop, -0.12, 0.42)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
         # Preserve the wrist target's actual swing direction, but keep its
@@ -1310,7 +1305,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 shoulder, wrist, upper_arm, lower_arm, arm_bend
             )
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
-        tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
+        tip = wrist + fore_dir * (lower_arm * min(cfg.hand_tip_forearm_fraction, 0.20)) + torso_fwd * cfg.hand_tip_forward_offset_m
 
         clavicles.append(clavicle)
         shoulders.append(shoulder)

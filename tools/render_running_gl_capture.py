@@ -30,7 +30,7 @@ if FAST_PREVIEW:
 else:
     WIDTH, HEIGHT = 1100, 1120
     FPS, FRAME_COUNT = 30, 60
-CAPTURE_VERSION = "v0.49"
+CAPTURE_VERSION = "v0.50"
 TARGET = np.array([0.0, 1.0, 0.0], dtype=np.float64)
 EYE = TARGET + np.array([4.6, 1.0, -1.4], dtype=np.float64)
 
