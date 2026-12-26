@@ -113,7 +113,7 @@ def main() -> None:
             cosine = float(np.dot(upper, lower) / max(np.linalg.norm(upper) * np.linalg.norm(lower), 1e-8))
             elbow_angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
             elbow_angles[side].append(elbow_angle)
-            assert 35.0 < elbow_angle < 145.0, f"arm {side}: implausible elbow angle {elbow_angle:.1f} degrees"
+            assert 65.0 < elbow_angle < 120.0, f"arm {side}: implausible running elbow angle {elbow_angle:.1f} degrees"
     for side in range(2):
         phase_corr = float(np.corrcoef(arm_forward_local[side], leg_forward_local[side])[0, 1])
         print(

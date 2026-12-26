@@ -1174,34 +1174,29 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # opposite the same-side leg, so use the inverse cosine phase.
         fore_aft = -arm_dir * math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
+        # Keep a nearly constant shoulder-to-wrist reach through the run.
+        # The vertical part of this ellipse grows as the hand passes the side
+        # of the body and reduces on the forward/back strokes. That opens the
+        # elbow instead of curling the hand up toward the shoulder.
+        lateral = sign * (0.082 + 0.018 * gait_activity + 0.006 * air_blend)
         rest_drop = 0.55
-        gait_drop = 0.12 * (1.0 - run_blend) + 0.10 * run_blend
+        arm_reach = 0.36 + 0.08 * run_blend + 0.02 * sprint_blend
+        gait_drop = math.sqrt(max(
+            arm_reach * arm_reach - fore_aft * fore_aft - lateral * lateral,
+            0.045 * 0.045,
+        ))
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
-        # Give the wrist a shallow elliptical path: it rises on the forward
-        # stroke and has a little more vertical travel as it passes the side of
-        # the body. This keeps the elbow flexed instead of folding the hand into
-        # the shoulder when the fore/aft component crosses zero.
-        swing_fraction = min(1.0, abs(math.cos(arm_phase)))
-        # Lift slightly as the forearm passes beside the torso; the old
-        # positive arc dropped the hand exactly where it crossed the hip.
-        side_arc = -(1.0 - swing_fraction) * 0.035 * gait_activity
-        wrist_drop += side_arc
-        forward_lift = max(0.0, fore_aft) * 0.08 * gait_activity
-        wrist_drop -= forward_lift
         # During a jump the hands reach forward and moderately upward.
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
         wrist_drop = wrist_drop * (1.0 - air_blend) - air_blend * (0.10 + 0.035 * jump_rise)
-        # Keep the hands between lower chest and waist height, clear of
-        # the iliac crest and outer hip armor throughout the back-swing.
-        wrist_drop = clamp(wrist_drop, -0.12, 0.28)
-        lateral = sign * (0.082 + 0.018 * gait_activity + 0.006 * air_blend)
+        wrist_drop = clamp(wrist_drop, -0.12, 0.50)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
         # Preserve the wrist target's actual swing direction, but keep its
         # radius from the shoulder long enough for a relaxed, visibly bent
         # elbow. The previous phase-sign fallback snapped the wrist sideways
         # at the middle of the stride and made the upper arm flare outward.
-        min_run_reach = 0.25 * gait_activity * (1.0 - air_blend)
+        min_run_reach = 0.34 * gait_activity * (1.0 - air_blend)
         wrist_offset = req_wrist - shoulder
         wrist_length = float(np.linalg.norm(wrist_offset))
         if wrist_length < min_run_reach:
