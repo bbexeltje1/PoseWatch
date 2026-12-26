@@ -1148,8 +1148,11 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # elbow angle; the previous compressed target forced the elbows outward.
         arm_dir = 1.0 if getattr(cfg, "arm_swing_invert", True) else -1.0
         arm_phase = phase_angle + (math.pi if side == 1 else 0.0)
+        # Clavicle travel must share the same phase as the wrist target.
+        # The old sine/cosine mismatch put the shoulder a quarter-cycle ahead
+        # of the hand, causing the elbow to sweep sideways across the hips.
         arm_swing = (
-            arm_dir * math.sin(arm_phase) * arm_amp * gait_activity
+            -arm_dir * math.cos(arm_phase) * arm_amp * gait_activity
             - clamp(state.turn_rate, -2.2, 2.2) * 0.025 * sign * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
             - state.strafe_input * 0.035 * sign
         )
@@ -1179,14 +1182,18 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # the body. This keeps the elbow flexed instead of folding the hand into
         # the shoulder when the fore/aft component crosses zero.
         swing_fraction = min(1.0, abs(math.cos(arm_phase)))
-        side_arc = (1.0 - swing_fraction) * 0.06 * gait_activity
+        # Lift slightly as the forearm passes beside the torso; the old
+        # positive arc dropped the hand exactly where it crossed the hip.
+        side_arc = -(1.0 - swing_fraction) * 0.035 * gait_activity
         wrist_drop += side_arc
         forward_lift = max(0.0, fore_aft) * 0.08 * gait_activity
         wrist_drop -= forward_lift
         # During a jump the hands reach forward and moderately upward.
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
         wrist_drop = wrist_drop * (1.0 - air_blend) - air_blend * (0.10 + 0.035 * jump_rise)
-        wrist_drop = clamp(wrist_drop, -0.22, 0.42)
+        # Keep the hands between lower chest and waist height, clear of
+        # the iliac crest and outer hip armor throughout the back-swing.
+        wrist_drop = clamp(wrist_drop, -0.12, 0.28)
         lateral = sign * (0.030 + 0.008 * gait_activity + 0.004 * air_blend)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
@@ -1201,16 +1208,30 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             wrist_direction = safe_norm(wrist_offset, torso_fwd)
             req_wrist = shoulder + wrist_direction * min_run_reach
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
-        # Keep a stable rearward elbow pole for the whole stride. The prior
-        # bend_sign reversed the hinge every time the wrist crossed the body,
-        # causing elbows to kick sideways and sweep into the hip silhouette.
-        arm_bend = (
-            -torso_fwd * 0.78
-            + torso_right * (sign * 0.12)
-            + np.array([0.0, 0.055, 0.0])
-        )
+        # Solve the elbow in the sagittal running plane. A rearward vector is
+        # almost parallel to the fore/aft shoulder-wrist axis, so the IK solver
+        # projects it away and leaves a sideways component that creates wings.
+        # Prefer downward flexion; blend toward rearward only when the arm points
+        # nearly vertically down, keeping the bend direction stable all cycle.
+        arm_axis = safe_norm(wrist - shoulder, torso_fwd)
+        world_down = np.array([0.0, -1.0, 0.0])
+        bend_down = world_down - arm_axis * float(np.dot(world_down, arm_axis))
+        bend_rear = torso_fwd - arm_axis * float(np.dot(torso_fwd, arm_axis))
+        bend_down_len = float(np.linalg.norm(bend_down))
+        if bend_down_len > 0.30:
+            arm_bend = safe_norm(bend_down, bend_rear)
+        else:
+            blend = clamp(bend_down_len / 0.30, 0.0, 1.0)
+            arm_bend = safe_norm(
+                bend_rear * (1.0 - blend) + bend_down * blend,
+                bend_rear,
+            )
         if air_blend > 0.0:
-            arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
+            arm_bend = safe_norm(
+                arm_bend + torso_fwd * (0.25 * air_blend)
+                + world_down * (0.10 * air_blend),
+                arm_bend,
+            )
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
