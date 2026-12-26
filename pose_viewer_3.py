@@ -890,7 +890,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
-        fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale
+        fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
         gait_drop = 0.49 * (1.0 - run_blend) + 0.40 * run_blend
