@@ -246,6 +246,12 @@ class FootTrajectoryState:
     swing_target_yaw: float = 0.0
     swing_stride_m: float = 1.0
     swing_stance_fraction: float = 0.62
+    settling: bool = False
+    settle_start: np.ndarray = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
+    settle_target: np.ndarray = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
+    settle_start_yaw: float = 0.0
+    settle_target_yaw: float = 0.0
+    settle_start_time: float = 0.0
 
 
 @dataclass
@@ -271,6 +277,7 @@ class ControllerState:
     side_lean_vel: float = 0.0
     strafe_input: float = 0.0
     turn_rate: float = 0.0
+    simulation_time: float = 0.0
     gait_cycle_start_distance: float = 0.0
     gait_cycle_stride_m: float = 0.0
     gait_cycle_initialized: bool = False
@@ -381,10 +388,24 @@ def predict_foot_landing(
     return target, predicted_yaw
 
 
+
+def sample_foot_swing(foot_state: FootTrajectoryState, side_phase: float, swing_height_m: float) -> Tuple[np.ndarray, float]:
+    stance = foot_state.swing_stance_fraction
+    t = clamp((side_phase - stance) / max(1.0 - stance, 1e-5), 0.0, 1.0)
+    t2, t3 = t * t, t * t * t
+    h00 = 2.0 * t3 - 3.0 * t2 + 1.0
+    h01 = -2.0 * t3 + 3.0 * t2
+    target = foot_state.swing_start * h00 + foot_state.swing_target * h01
+    target[1] += max(0.0, swing_height_m) * 16.0 * t2 * (1.0 - t) * (1.0 - t)
+    yaw_delta = wrap_angle(foot_state.swing_target_yaw - foot_state.swing_start_yaw)
+    swing_yaw = wrap_angle(foot_state.swing_start_yaw + yaw_delta * smoothstep(0.0, 1.0, t))
+    return target, swing_yaw
+
 def sample_world_foot_target(
     foot_state: FootTrajectoryState, root_position: np.ndarray, velocity: np.ndarray, acceleration: np.ndarray,
     yaw: float, turn_rate: float, speed: float, side_phase: float, stance_fraction: float, stride_m: float,
-    side_sign: float, hip_offset: float, ankle_height_m: float, swing_height_m: float, grounded: bool = True
+    side_sign: float, hip_offset: float, ankle_height_m: float, swing_height_m: float, grounded: bool = True,
+    simulation_time: float = 0.0,
 ) -> Tuple[np.ndarray, float, str]:
     """Sample a latched world-space stance point or zero-tangent Hermite swing path."""
     root = np.asarray(root_position, dtype=np.float64)
@@ -397,12 +418,42 @@ def sample_world_foot_target(
 
     if not grounded:
         foot_state.initialized = False
+        foot_state.settling = False
         return root + right * (side_sign * hip_offset) + np.array([0.0, ankle_height_m + 0.12, 0.0]), yaw, "air"
 
     if speed < 0.08:
-        foot_state.initialized = False
         resting = root + right * (side_sign * hip_offset) + forward * (side_sign * 0.055)
-        return resting + np.array([0.0, ankle_height_m, 0.0]), yaw, "idle"
+        resting += np.array([0.0, ankle_height_m, 0.0])
+        if not foot_state.settling:
+            if foot_state.initialized and foot_state.in_stance:
+                current_position = foot_state.planted_position.copy()
+                current_yaw = foot_state.planted_yaw
+            elif foot_state.initialized:
+                current_position, current_yaw = sample_foot_swing(
+                    foot_state, foot_state.last_side_phase, swing_height_m
+                )
+            else:
+                current_position = resting.copy()
+                current_yaw = yaw
+            foot_state.settling = True
+            foot_state.settle_start = current_position
+            foot_state.settle_target = resting.copy()
+            foot_state.settle_start_yaw = current_yaw
+            foot_state.settle_target_yaw = yaw
+            foot_state.settle_start_time = simulation_time
+        settle_t = clamp((simulation_time - foot_state.settle_start_time) / 0.14, 0.0, 1.0)
+        settle_weight = smoothstep(0.0, 1.0, settle_t)
+        settled_position = foot_state.settle_start * (1.0 - settle_weight) + foot_state.settle_target * settle_weight
+        yaw_delta = wrap_angle(foot_state.settle_target_yaw - foot_state.settle_start_yaw)
+        settled_yaw = wrap_angle(foot_state.settle_start_yaw + yaw_delta * settle_weight)
+        if settle_t >= 1.0:
+            foot_state.initialized = False
+            foot_state.settling = False
+        return settled_position, settled_yaw, "settle"
+
+    if foot_state.settling:
+        foot_state.settling = False
+        foot_state.initialized = False
 
     if foot_state.initialized:
         previous = foot_state.last_side_phase
@@ -459,16 +510,7 @@ def sample_world_foot_target(
     if foot_state.in_stance:
         return foot_state.planted_position.copy(), foot_state.planted_yaw, "stance"
 
-    swing_stance = foot_state.swing_stance_fraction
-    swing_progress = clamp((phase - swing_stance) / max(1.0 - swing_stance, 1e-5), 0.0, 1.0)
-    t = swing_progress
-    t2, t3 = t * t, t * t * t
-    h00 = 2.0 * t3 - 3.0 * t2 + 1.0
-    h01 = -2.0 * t3 + 3.0 * t2
-    target = foot_state.swing_start * h00 + foot_state.swing_target * h01
-    target[1] += max(0.0, swing_height_m) * 16.0 * t2 * (1.0 - t) * (1.0 - t)
-    yaw_delta = wrap_angle(foot_state.swing_target_yaw - foot_state.swing_start_yaw)
-    swing_yaw = wrap_angle(foot_state.swing_start_yaw + yaw_delta * smoothstep(0.0, 1.0, t))
+    target, swing_yaw = sample_foot_swing(foot_state, phase, swing_height_m)
     return target, swing_yaw, "swing"
 
 def soft_limit(val: float, limit: float, softness: float = 0.22) -> float:
@@ -803,6 +845,7 @@ def step_controller(
     if dt <= 0.0:
         return
     was_grounded = state.grounded
+    state.simulation_time += dt
     prev_vy = float(state.velocity[1])
     state.jumped_this_step = False
 
@@ -872,6 +915,7 @@ def step_controller(
     if state.jumped_this_step or (not was_grounded and state.grounded):
         for foot_contact in state.foot_contacts:
             foot_contact.initialized = False
+            foot_contact.settling = False
 
     state.land_impact *= math.exp(-11.0 * dt)
     state.relax_timer = max(0.0, state.relax_timer - dt)
@@ -1067,6 +1111,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 foot_state, feet, state.velocity, state.acceleration, yaw, state.turn_rate, speed,
                 side_phase, stance, stride, sign, hip_offset, 0.068,
                 cfg.step_height_m * profile.step_height_scale, grounded=True,
+                simulation_time=state.simulation_time,
             )
             if contact_kind in ("stance", "swing"):
                 foot_pitch.append(soft_pitch if contact_kind == "swing" else -0.30 * stance_toe_off * gait_activity)
@@ -1076,6 +1121,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             sample_world_foot_target(
                 foot_state, feet, state.velocity, state.acceleration, yaw, state.turn_rate, speed,
                 side_phase, stance, stride, sign, hip_offset, 0.068, cfg.step_height_m, grounded=False,
+                simulation_time=state.simulation_time,
             )
             foot_pitch.append(0.12)
         foot_yaw.append(sampled_yaw)
