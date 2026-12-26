@@ -1209,22 +1209,28 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             req_wrist = shoulder + wrist_direction * min_run_reach
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # Keep elbow flexion on one anatomical hinge side for the whole stride.
-        # This pole bends forward/down relative to the upper arm; the previous
-        # rear/up pole made the far elbow ride above the shoulder. The pole is
-        # projected into the arm's sagittal plane, with a small outward bias.
+        # Project a mostly downward pole plus a smaller rearward component into
+        # the upper-arm bend plane. This keeps the elbows below shoulder level
+        # instead of lifting them above the chest, while retaining clearance.
         arm_axis = safe_norm(wrist - shoulder, torso_fwd)
         sagittal_bend = safe_norm(np.cross(torso_right, arm_axis), torso_fwd)
         outward_direction = torso_right * sign
         outward_bend = outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis))
         outward_bend = safe_norm(outward_bend, outward_direction)
+        downward_direction = np.array([0.0, -1.0, 0.0])
+        downward_bend = downward_direction - arm_axis * float(np.dot(downward_direction, arm_axis))
+        downward_bend = safe_norm(downward_bend, -sagittal_bend)
+        rearward_direction = -torso_fwd
+        rearward_bend = rearward_direction - arm_axis * float(np.dot(rearward_direction, arm_axis))
+        rearward_bend = safe_norm(rearward_bend, outward_bend)
         arm_bend = (
-            sagittal_bend * 0.62
+            downward_bend * 0.58
+            + rearward_bend * 0.28
             + outward_bend * 0.14
-            + np.array([0.0, -0.10, 0.0])
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * (0.18 * air_blend)
-        arm_bend = safe_norm(arm_bend, sagittal_bend)
+        arm_bend = safe_norm(arm_bend, downward_bend)
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m

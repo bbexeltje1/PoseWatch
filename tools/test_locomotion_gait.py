@@ -105,8 +105,27 @@ def main() -> None:
             arm_axis = pose.safe_norm(wrist_delta, local_forward)
             elbow_perp = elbow_delta - arm_axis * float(np.dot(elbow_delta, arm_axis))
             sagittal_pole = pose.safe_norm(np.cross(local_right, arm_axis), local_forward)
-            actual_elbow_pole = pose.safe_norm(elbow_perp, sagittal_pole)
-            elbow_pole_alignment[side].append(float(np.dot(actual_elbow_pole, sagittal_pole)))
+            down_direction = np.array([0.0, -1.0, 0.0])
+            down_pole = pose.safe_norm(
+                down_direction - arm_axis * float(np.dot(down_direction, arm_axis)),
+                -sagittal_pole,
+            )
+            back_direction = -local_forward
+            back_pole = pose.safe_norm(
+                back_direction - arm_axis * float(np.dot(back_direction, arm_axis)),
+                sagittal_pole,
+            )
+            outward_direction = local_right * sign
+            outward_pole = pose.safe_norm(
+                outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis)),
+                outward_direction,
+            )
+            expected_pole = pose.safe_norm(
+                down_pole * 0.58 + back_pole * 0.28 + outward_pole * 0.14,
+                down_pole,
+            )
+            actual_elbow_pole = pose.safe_norm(elbow_perp, expected_pole)
+            elbow_pole_alignment[side].append(float(np.dot(actual_elbow_pole, expected_pole)))
             ankle_delta = np.asarray(data["ankles"][side]) - np.asarray(data["hips"][side])
             arm_forward_local[side].append(float(np.dot(wrist_delta, local_forward)))
             leg_forward_local[side].append(float(np.dot(ankle_delta, local_forward)))
@@ -120,6 +139,7 @@ def main() -> None:
         print(
             f"ARM_PHASE side={side} hand_vs_same_leg_corr={phase_corr:.3f} "
             f"elbow_pole_alignment_min={min(elbow_pole_alignment[side]):.3f} "
+            f"elbow_height_range={min((sample['elbows'][side][1] - sample['shoulders'][side][1]) for sample in run_samples):.3f}..{max((sample['elbows'][side][1] - sample['shoulders'][side][1]) for sample in run_samples):.3f}m "
             f"hand_forward_range={min(arm_forward_local[side]):.3f}..{max(arm_forward_local[side]):.3f}m "
             f"foot_forward_range={min(leg_forward_local[side]):.3f}..{max(leg_forward_local[side]):.3f}m"
         )
