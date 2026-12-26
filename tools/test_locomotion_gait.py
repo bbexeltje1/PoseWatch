@@ -155,7 +155,7 @@ def main() -> None:
             f"arm {side}: elbow flares too far outward like a wing "
             f"({max(elbow_local_outward[side]):.3f} m)"
         )
-        assert min(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) > -0.33, (
+        assert min(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) > -0.28, (
             f"arm {side}: elbow drops too far below the shoulder"
         )
         assert max(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) < 0.13, (

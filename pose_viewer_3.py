@@ -1256,8 +1256,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 sagittal_basis,
             )
             base_position = shoulder + arm_direction * elbow_along
-            target_outward = 0.12
-            target_elbow_y = shoulder[1] - (0.17 + 0.02 * gait_activity)
+            target_outward = 0.105
+            target_elbow_y = shoulder[1] - (0.14 + 0.02 * gait_activity)
             best_elbow = None
             best_score = float("inf")
 
@@ -1273,9 +1273,11 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 candidate_outward = float(np.dot(candidate - shoulder, outward_axis))
                 candidate_height = float(candidate[1] - shoulder[1])
 
-                outward_error = (candidate_outward - target_outward) / 0.04
-                height_error = (candidate_height - (target_elbow_y - shoulder[1])) / 0.10
-                reference_error = 0.12 * (
+                outward_error = (candidate_outward - target_outward) / 0.060
+                # Prioritise a compact elbow near the lower chest, rather than
+                # allowing lateral clearance to drag it down to the waist.
+                height_error = (candidate_height - (target_elbow_y - shoulder[1])) / 0.055
+                reference_error = 0.08 * (
                     1.0 - float(np.clip(np.dot(pole, reference_pole), -1.0, 1.0))
                 )
                 boundary_penalty = 0.0
