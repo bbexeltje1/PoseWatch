@@ -144,7 +144,7 @@ config.idlePelvisLiftMeters = 0.015;
 config.idleKneeBendBias = 0.08;
 config.idleElbowFlex = 0.22;
 config.kneePoleSide = 0.0;
-constexpr double kCharacterHandTipForearmFraction = 0.36;
+constexpr double kCharacterHandTipForearmFraction = 0.24;
 constexpr double kCharacterHandTipForwardOffsetMeters = 0.0;
 constexpr float kForearmBoneRadiusZ = 0.050F;
 """
@@ -216,7 +216,7 @@ class PoseConfig:
     elbow_flex_scale: float = 1.0
     pelvis_bob_m: float = 0.032
     torso_lean_scale: float = 0.36
-    hand_tip_forearm_fraction: float = 0.36
+    hand_tip_forearm_fraction: float = 0.24
     hand_tip_forward_offset_m: float = 0.0
     forearm_radius_z: float = 0.050
     idle_pelvis_lift_m: float = 0.015
@@ -1172,7 +1172,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
-        gait_drop = 0.28 * (1.0 - run_blend) + 0.24 * run_blend
+        gait_drop = 0.22 * (1.0 - run_blend) + 0.18 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward. Avoid the
         # previous extreme overhead lift which folded the forearms behind the head.
