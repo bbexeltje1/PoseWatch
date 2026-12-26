@@ -164,16 +164,26 @@ def main() -> None:
     pose.step_controller(jump, ctrl, "Idle", None, 1/60, True)
     assert jump.jumped_this_step and not jump.grounded, "jump did not take off"
     apex = float(jump.position[1])
+    idle_jump_pose = pose.build_pose(pose.ControllerState(), ctrl, cfg)
+    peak_air_pose = None
+    peak_air_speed = float("inf")
     landed = False
     for _ in range(180):
         pose.step_controller(jump, ctrl, "Idle", None, 1/60, False)
         assert_pose_finite(jump, ctrl, cfg, "jump")
         apex = max(apex, float(jump.position[1]))
+        if not jump.grounded and abs(float(jump.velocity[1])) < peak_air_speed:
+            peak_air_speed = abs(float(jump.velocity[1]))
+            peak_air_pose = pose.build_pose(jump, ctrl, cfg)
         if jump.grounded and jump.position[1] == 0.0:
             landed = True
             break
     assert apex > .35, f"jump height too small: {apex:.3f}"
     assert landed, "jump failed to land and recover"
+    assert peak_air_pose is not None, "jump produced no airborne pose"
+    idle_arm_height = np.mean([idle_jump_pose["wrists"][i][1]-idle_jump_pose["shoulders"][i][1] for i in range(2)])
+    air_arm_height = np.mean([peak_air_pose["wrists"][i][1]-peak_air_pose["shoulders"][i][1] for i in range(2)])
+    assert air_arm_height > idle_arm_height + 0.08, "jump pose failed to raise the arms"
 
     templates = pose.build_part_templates()
     for name, (triangles, _) in templates.items():
