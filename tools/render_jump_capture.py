@@ -28,7 +28,10 @@ def main():
         d.text((W//2,70),"anticipation  •  takeoff  •  flight  •  impact  •  recovery",font=capture.SMALL,fill=capture.MUTED,anchor="mm")
         accent=(111,205,157)
         d.rounded_rectangle((24,108,W-24,H-30),radius=18,fill=capture.PANEL,outline=capture.GRID,width=2)
-        # Keep vertical root displacement for jumping; only remove horizontal travel.\n        from types import SimpleNamespace\n        render_state=SimpleNamespace(position=np.array([state.position[0],0.0,state.position[2]],dtype=np.float64))\n        capture.render_mesh(d,render_state,pdata,mesh,(40,128,W-40,H-46),accent)
+        # Keep vertical root displacement for jumping; only remove horizontal travel.
+        from types import SimpleNamespace
+        render_state=SimpleNamespace(position=np.array([state.position[0],0.0,state.position[2]],dtype=np.float64))
+        capture.render_mesh(d,render_state,pdata,mesh,(40,128,W-40,H-46),accent)
         phase=("TAKEOFF" if not state.grounded and state.velocity[1]>0 else
                "FLIGHT" if not state.grounded else "LANDING / RECOVERY" if state.relax_timer>0 else "SETTLED")
         d.text((W//2,H-62),f"{phase}   •   vertical speed {state.velocity[1]:+.2f} m/s",font=capture.LABEL,fill=accent,anchor="mm")
