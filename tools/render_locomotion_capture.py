@@ -14,11 +14,11 @@ sys.path.insert(0, str(ROOT))
 import pose_viewer_3 as pose  # noqa: E402
 sys.path.insert(0, str(ROOT / "tools"))
 
-from procedural_body import build_body_surface
+from procedural_body import build_humanoid, skin_humanoid
 
 WIDTH, HEIGHT, FPS, FRAME_COUNT = 1600, 1040, 18, 48
 # Increment this whenever animation, rig/mesh, camera, or capture layout changes.
-CAPTURE_VERSION = "v0.18"
+CAPTURE_VERSION = "v0.19"
 BG = (11, 16, 24)
 PANEL = (19, 27, 39)
 GRID = (39, 51, 67)
@@ -75,26 +75,22 @@ def shade(rgb, normal, accent):
     return tuple(max(0, min(255, int(c * intensity))) for c in rgb)
 
 
-def render_mesh(draw, state, pose_data, panel_box, accent):
+def render_mesh(draw, state, pose_data, mesh, panel_box, accent):
     x0, y0, x1, y1 = panel_box
     cx, ground_y = (x0 + x1) // 2, y1 - 92
     draw.line((x0 + 34, ground_y, x1 - 34, ground_y), fill=GRID, width=2)
     draw.ellipse((cx - 66, ground_y - 4, cx + 66, ground_y + 7), fill=(18, 24, 33))
 
-    # One marching-cubes surface fuses the anatomical volumes into a continuous
-    # character. The pose skeleton remains the animation source of truth.
+    # A single bind-pose mesh is skinned by the same named rig for every frame.
     def to_root_local(value):
         if isinstance(value, np.ndarray) and value.shape == (3,):
             return value.astype(np.float64) - state.position
         if isinstance(value, list):
             return [to_root_local(item) for item in value]
         return value
-
     local_pose = {key: to_root_local(value) for key, value in pose_data.items()}
-    body = build_body_surface(local_pose, resolution=(28, 60, 24))
-    vertices = body.vertices.astype(np.float64)
-    normals = body.normals.astype(np.float64)
-    faces = body.faces
+    vertices, normals = skin_humanoid(mesh, local_pose)
+    faces = mesh.faces
     focal, camera_distance = 1040.0, 5.35
     target_up = 0.0
     camera = np.stack((vertices @ CAM_RIGHT, vertices @ CAM_UP, vertices @ CAM_FORWARD), axis=1)
@@ -127,7 +123,7 @@ def render():
         ("SPRINT", "Sprint", "6.2 m/s  •  faster cadence  •  compact recovery"),
     ]
     states = {name: pose.ControllerState() for name, _, _ in modes}
-    frames = []
+    frames = []\n    bind_pose = None\n    character_mesh = None
 
     for frame_index in range(FRAME_COUNT):
         dt = 1.0 / FPS
@@ -135,13 +131,13 @@ def render():
         for name, mode, _ in modes:
             state = states[name]
             pose.step_controller(state, ctrl, mode, None, dt, False)
-            poses[name] = pose.build_pose(state, ctrl, cfg)
+            poses[name] = pose.build_pose(state, ctrl, cfg)\n            if name == "IDLE" and bind_pose is None:\n                bind_pose = {key: (value.copy() if isinstance(value, np.ndarray) else [x.copy() for x in value] if isinstance(value, list) else value) for key, value in poses[name].items()}\n                character_mesh = build_humanoid(bind_pose)
 
         image = Image.new("RGB", (WIDTH, HEIGHT), BG)
         draw = ImageDraw.Draw(image)
         draw.text((WIDTH // 2, 34), "POSEWATCH  /  LOCOMOTION STUDY",
                   font=TITLE, fill=TEXT, anchor="mm")
-        draw.text((WIDTH // 2, 67), "Idle • walk • run • sprint  •  connected procedural loft meshes",
+        draw.text((WIDTH // 2, 67), "Idle • walk • run • sprint  •  one rigged anatomical mesh  •  weighted skeletal deformation",
                   font=SMALL, fill=MUTED, anchor="mm")
         draw.rounded_rectangle((WIDTH - 176, 20, WIDTH - 28, 54),
                                radius=10, fill=(35, 48, 65), outline=GRID, width=1)
