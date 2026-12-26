@@ -64,6 +64,8 @@ def main() -> None:
     state = pose.ControllerState()
     ankle_heights, knee_forward, ankle_forward, arm_swing = [[], []], [[], []], [[], []], [[], []]
     wrist_lift, wrist_shoulder_height, elbow_outward = [[], []], [[], []], [[], []]
+    hand_tip_lift, wrist_to_hip = [[], []], [[], []]
+    wrist_forward_projection = [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
     for data in run_samples:
@@ -76,6 +78,16 @@ def main() -> None:
             arm_swing[side].append(float(data["wrists"][side][2] - data["pelvis"][2]))
             wrist_lift[side].append(float(data["wrists"][side][1] - data["pelvis"][1]))
             wrist_shoulder_height[side].append(float(data["wrists"][side][1] - data["shoulders"][side][1]))
+            hand_tip_lift[side].append(float(data["hand_tips"][side][1] - data["pelvis"][1]))
+            wrist_to_hip[side].append(float(np.linalg.norm(
+                np.asarray(data["wrists"][side]) - np.asarray(data["hips"][side])
+            )))
+            wrist_forward_projection[side].append(float(
+                np.dot(
+                    np.asarray(data["wrists"][side]) - np.asarray(data["shoulders"][side]),
+                    np.array([0.0, 0.0, -1.0]),
+                )
+            ))
             sign = -1.0 if side == 0 else 1.0
             elbow_outward[side].append(float((data["elbows"][side][0] - data["shoulders"][side][0]) * sign))
             upper = np.asarray(data["shoulders"][side]) - np.asarray(data["elbows"][side])
@@ -91,6 +103,14 @@ def main() -> None:
         assert min(wrist_lift[side]) > -0.02, f"arm {side}: wrist collapsed below upper-thigh height"
         assert min(wrist_shoulder_height[side]) > -0.42, f"arm {side}: wrist dropped below relaxed reach"
         assert min(elbow_outward[side]) > 0.015, f"arm {side}: elbow folded into torso"
+    for side in range(2):
+        print(
+            f"ARM_DIAG side={side} wrist_hip_min={min(wrist_to_hip[side]):.3f}m "
+            f"wrist_pelvis_height_min={min(wrist_lift[side]):.3f}m "
+            f"hand_tip_pelvis_height_min={min(hand_tip_lift[side]):.3f}m "
+            f"wrist_forward_range={max(wrist_forward_projection[side])-min(wrist_forward_projection[side]):.3f}m"
+        )
+
     assert max_abs_foot_pitch < 0.42, f"foot pitch too extreme: {max_abs_foot_pitch:.3f}"
     assert max_abs_torso_lean < 0.45, f"torso lean too extreme: {max_abs_torso_lean:.3f}"
 
