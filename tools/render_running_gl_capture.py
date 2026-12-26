@@ -23,9 +23,14 @@ sys.path.insert(0, str(ROOT / "tools"))
 import pose_viewer_3 as pose  # noqa: E402
 from procedural_body import build_humanoid, skin_humanoid  # noqa: E402
 
-WIDTH, HEIGHT = 1100, 1120
-FPS, FRAME_COUNT = 30, 60
-CAPTURE_VERSION = "v0.28"
+FAST_PREVIEW = os.environ.get("POSEWATCH_FAST_PREVIEW", "0").strip().lower() in {"1", "true", "yes"}
+if FAST_PREVIEW:
+    WIDTH, HEIGHT = 660, 672
+    FPS, FRAME_COUNT = 24, 30
+else:
+    WIDTH, HEIGHT = 1100, 1120
+    FPS, FRAME_COUNT = 30, 60
+CAPTURE_VERSION = "v0.29"
 TARGET = np.array([0.0, 1.0, 0.0], dtype=np.float64)
 EYE = TARGET + np.array([4.6, 1.0, -1.4], dtype=np.float64)
 
@@ -369,8 +374,12 @@ def render():
 
     output = ROOT / "captures"
     output.mkdir(parents=True, exist_ok=True)
-    versioned_gif = output / f"running-cycle-{CAPTURE_VERSION}.gif"
-    versioned_preview = output / f"running-cycle-{CAPTURE_VERSION}-preview.png"
+    if FAST_PREVIEW:
+        versioned_gif = output / "running-cycle-fast-preview.gif"
+        versioned_preview = output / "running-cycle-fast-preview.png"
+    else:
+        versioned_gif = output / f"running-cycle-{CAPTURE_VERSION}.gif"
+        versioned_preview = output / f"running-cycle-{CAPTURE_VERSION}-preview.png"
 
     frames[0].save(
         versioned_gif,
@@ -382,19 +391,24 @@ def render():
         disposal=2,
     )
     frames[FRAME_COUNT // 4].save(versioned_preview, optimize=True)
-    frames[0].save(
-        output / "running-cycle.gif",
-        save_all=True,
-        append_images=frames[1:],
-        duration=round(1000 / FPS),
-        loop=0,
-        optimize=True,
-        disposal=2,
-    )
-    frames[FRAME_COUNT // 4].save(output / "running-cycle-preview.png", optimize=True)
+
+    # Quick iteration previews deliberately do not overwrite the approved
+    # full-quality running-cycle.gif. They are separate, lightweight outputs.
+    if not FAST_PREVIEW:
+        frames[0].save(
+            output / "running-cycle.gif",
+            save_all=True,
+            append_images=frames[1:],
+            duration=round(1000 / FPS),
+            loop=0,
+            optimize=True,
+            disposal=2,
+        )
+        frames[FRAME_COUNT // 4].save(output / "running-cycle-preview.png", optimize=True)
 
     print(
-        f"Rendered {FRAME_COUNT} depth-buffered OpenGL frames at {FPS} FPS "
+        f"Rendered {FRAME_COUNT} {'fast-preview' if FAST_PREVIEW else 'full-quality'} "
+        f"depth-buffered OpenGL frames at {FPS} FPS "
         f"({FRAME_COUNT / FPS:.2f}s), stable speed {stable_speed:.2f} m/s, "
         f"mesh {len(character_mesh.bind_vertices)} vertices / "
         f"{len(character_mesh.faces)} triangles: {CAPTURE_VERSION}"

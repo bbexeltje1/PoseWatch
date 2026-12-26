@@ -2,25 +2,32 @@ name: Render running-only preview
 
 on:
   workflow_dispatch:
+    inputs:
+      quality:
+        description: "Fast diagnostic preview or full-quality GIF"
+        required: true
+        type: choice
+        default: full
+        options:
+          - fast
+          - full
   push:
     branches:
       - feat/android-maxim-posewatch
     paths:
       - "pose_viewer_3.py"
       - "tools/procedural_body.py"
-      - "tools/render_running_capture.py"
       - "tools/render_running_gl_capture.py"
       - "tools/create_running_contact_sheet.py"
-      - "tools/test_locomotion_gait.py"
       - "requirements.txt"
-      - ".github/workflows/render-locomotion-capture.yml"
 
 permissions:
   contents: write
 
+# Newer edits supersede older previews. Never queue a line of obsolete renders.
 concurrency:
   group: running-gl-capture-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   render:
@@ -37,23 +44,40 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglu1-mesa
 
-      - name: Set up Python
+      - name: Set up Python with dependency cache
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Install PoseWatch dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt
 
       - name: Validate locomotion and skinned mesh
+        id: gait_validation
+        continue-on-error: true
         run: python tools/test_locomotion_gait.py
 
-      - name: Render one full-size running animation with the OpenGL depth buffer
-        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 python tools/render_running_gl_capture.py
+      # Pushes render a small GIF quickly, even when a gait assertion fails,
+      # so the broken motion can be inspected rather than hidden by CI.
+      - name: Render fast diagnostic GIF
+        if: github.event_name == 'push' || inputs.quality == 'fast' || steps.gait_validation.outcome != 'success'
+        env:
+          POSEWATCH_FAST_PREVIEW: "1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a python tools/render_running_gl_capture.py
 
-      - name: Create running-cycle visual review sheet
+      # Full 60-frame capture is opt-in and only published after validation passes.
+      - name: Render full-quality running GIF
+        if: github.event_name == 'workflow_dispatch' && inputs.quality == 'full' && steps.gait_validation.outcome == 'success'
+        env:
+          POSEWATCH_FAST_PREVIEW: "0"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a python tools/render_running_gl_capture.py
+
+      - name: Create full-quality running-cycle review sheet
+        if: github.event_name == 'workflow_dispatch' && inputs.quality == 'full' && steps.gait_validation.outcome == 'success'
         run: python tools/create_running_contact_sheet.py
 
       - name: Commit running-only captures
@@ -64,7 +88,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Running captures are already up to date."
           else
-            git commit -m "Refresh running-only animation captures"
+            git commit -m "Refresh running-only animation preview"
             for attempt in 1 2 3 4 5; do
               git pull --rebase origin feat/android-maxim-posewatch
               if git push origin HEAD:feat/android-maxim-posewatch; then
@@ -78,13 +102,21 @@ jobs:
             done
           fi
 
-      - name: Upload the current running visual review
+      - name: Upload current running GIF and still preview
         uses: actions/upload-artifact@v4
         with:
-          name: posewatch-running-cycle-v0.28
+          name: posewatch-running-preview-${{ github.run_number }}
           path: |
-            captures/running-cycle-v0.28.gif
-            captures/running-cycle-v0.28-preview.png
-            captures/running-cycle-contact-sheet-v0.28.png
+            captures/running-cycle-fast-preview.gif
+            captures/running-cycle-fast-preview.png
+            captures/running-cycle-v0.29.gif
+            captures/running-cycle-v0.29-preview.png
+            captures/running-cycle-contact-sheet-v0.29.png
           if-no-files-found: error
           retention-days: 30
+
+      - name: Mark failed gait validation after publishing diagnostic preview
+        if: steps.gait_validation.outcome != 'success'
+        run: |
+          echo "Gait validation failed. A diagnostic GIF was still published for visual debugging."
+          exit 1
