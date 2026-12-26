@@ -100,6 +100,15 @@ def main() -> None:
             elbow_angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
             assert 35.0 < elbow_angle < 145.0, f"arm {side}: implausible elbow angle {elbow_angle:.1f} degrees"
     for side in range(2):
+        print(
+            f"ARM_DIAG side={side} wrist_hip_min={min(wrist_to_hip[side]):.3f}m "
+            f"elbow_hip_min={min(elbow_to_hip[side]):.3f}m "
+            f"wrist_height_min={min(wrist_lift[side]):.3f}m "
+            f"hand_height_min={min(hand_tip_lift[side]):.3f}m "
+            f"elbow_outward_range={min(elbow_outward[side]):.3f}..{max(elbow_outward[side]):.3f}m"
+        )
+
+    for side in range(2):
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(ankle_forward[side]) - min(ankle_forward[side]) > 0.35, f"leg {side}: insufficient fore-aft stride"
