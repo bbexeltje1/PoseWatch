@@ -1233,10 +1233,10 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
                 arm_bend,
             )
 
-        # Solve the elbow from a controlled shoulder-relative height while
-        # preserving exact upper-arm and forearm lengths. Two valid elbow
-        # positions lie on the two-bone intersection circle; choose the one
-        # that sits outside the rib cage without forcing a large wing-like offset.
+        # Search the valid two-bone elbow arc for the best balance of natural
+        # shoulder-relative height and lateral clearance. Every candidate lies
+        # on the exact upper-arm/forearm intersection circle, so neither segment
+        # is stretched by the visual correction.
         arm_delta = wrist - shoulder
         arm_distance = clamp(
             float(np.linalg.norm(arm_delta)),
@@ -1250,66 +1250,66 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         elbow_height = math.sqrt(max(upper_arm * upper_arm - elbow_along * elbow_along, 0.0))
 
         outward_axis = safe_norm(torso_right * sign, torso_right)
-        desired_outward = 0.12
-        if elbow_height > 1e-6:
-            # Keep the elbow approximately 20–22 cm below the shoulder across
-            # the gait. The wrist path and torso lean remain free to move.
-            desired_elbow_drop = 0.20 + 0.02 * gait_activity
-            desired_pole_y = (
-                -desired_elbow_drop - elbow_along * float(arm_direction[1])
-            ) / elbow_height
-
-            horizontal_norm = math.sqrt(max(
-                1.0 - float(arm_direction[1]) * float(arm_direction[1]),
-                1e-8,
-            ))
-            desired_pole_y = clamp(
-                desired_pole_y,
-                -horizontal_norm * 0.985,
-                horizontal_norm * 0.985,
+        outward_perpendicular = (
+            outward_axis - arm_direction * float(np.dot(outward_axis, arm_direction))
+        )
+        outward_length = float(np.linalg.norm(outward_perpendicular))
+        if elbow_height > 1e-6 and outward_length > 1e-6:
+            outward_basis = outward_perpendicular / outward_length
+            sagittal_basis = safe_norm(
+                np.cross(arm_direction, outward_basis),
+                arm_bend,
             )
-            horizontal_axis = np.array(
-                [arm_direction[0], arm_direction[2]], dtype=np.float64
+            reference_pole = safe_norm(
+                arm_bend - arm_direction * float(np.dot(arm_bend, arm_direction)),
+                sagittal_basis,
             )
-            horizontal_length_sq = max(float(horizontal_axis @ horizontal_axis), 1e-8)
-            line_rhs = -float(arm_direction[1]) * desired_pole_y
-            base_xz = horizontal_axis * (line_rhs / horizontal_length_sq)
-            perpendicular_xz = np.array(
-                [-arm_direction[2], arm_direction[0]], dtype=np.float64
-            ) / math.sqrt(horizontal_length_sq)
-            remaining = math.sqrt(max(
-                1.0 - desired_pole_y * desired_pole_y - float(base_xz @ base_xz),
-                0.0,
-            ))
-
+            base_position = shoulder + arm_direction * elbow_along
+            target_outward = 0.12
+            target_elbow_y = shoulder[1] - (0.17 + 0.02 * gait_activity)
             best_elbow = None
-            best_cost = float("inf")
-            for branch_sign in (-1.0, 1.0):
-                pole_xz = base_xz + perpendicular_xz * (branch_sign * remaining)
-                pole = np.array(
-                    [pole_xz[0], desired_pole_y, pole_xz[1]],
-                    dtype=np.float64,
+            best_score = float("inf")
+
+            # 96 angular candidates give a smooth, deterministic approximation
+            # of the one-dimensional elbow hinge while remaining inexpensive.
+            for sample_index in range(96):
+                angle = (2.0 * math.pi * sample_index) / 96.0
+                pole = (
+                    outward_basis * math.cos(angle)
+                    + sagittal_basis * math.sin(angle)
                 )
-                candidate = (
-                    shoulder
-                    + arm_direction * elbow_along
-                    + pole * elbow_height
-                )
+                candidate = base_position + pole * elbow_height
                 candidate_outward = float(np.dot(candidate - shoulder, outward_axis))
-                cost = abs(candidate_outward - desired_outward)
-                if candidate_outward < 0.055:
-                    cost += (0.055 - candidate_outward) * 8.0
-                elif candidate_outward > 0.16:
-                    cost += (candidate_outward - 0.16) * 8.0
-                if cost < best_cost:
-                    best_cost = cost
-                    best_elbow = candidate
-            if best_elbow is not None:
-                elbow = best_elbow
-            else:
-                elbow = solve_two_bone_middle(
-                    shoulder, wrist, upper_arm, lower_arm, arm_bend
+                candidate_height = float(candidate[1] - shoulder[1])
+
+                outward_error = (candidate_outward - target_outward) / 0.04
+                height_error = (candidate_height - (target_elbow_y - shoulder[1])) / 0.10
+                reference_error = 0.12 * (
+                    1.0 - float(np.clip(np.dot(pole, reference_pole), -1.0, 1.0))
                 )
+                boundary_penalty = 0.0
+                if candidate_outward < 0.055:
+                    boundary_penalty += 6.0 * ((0.055 - candidate_outward) / 0.025) ** 2
+                elif candidate_outward > 0.16:
+                    boundary_penalty += 6.0 * ((candidate_outward - 0.16) / 0.025) ** 2
+                if candidate_height < -0.30:
+                    boundary_penalty += 4.0 * ((-0.30 - candidate_height) / 0.04) ** 2
+                elif candidate_height > 0.13:
+                    boundary_penalty += 4.0 * ((candidate_height - 0.13) / 0.04) ** 2
+
+                score = (
+                    outward_error * outward_error
+                    + height_error * height_error
+                    + reference_error
+                    + boundary_penalty
+                )
+                if score < best_score:
+                    best_score = score
+                    best_elbow = candidate
+
+            elbow = best_elbow if best_elbow is not None else solve_two_bone_middle(
+                shoulder, wrist, upper_arm, lower_arm, arm_bend
+            )
         else:
             elbow = solve_two_bone_middle(
                 shoulder, wrist, upper_arm, lower_arm, arm_bend
