@@ -11,7 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pose_viewer_3 as pose
-from procedural_body import build_body_surface
+from procedural_body import build_humanoid, skin_humanoid
 
 
 def assert_pose_finite(state, ctrl, cfg, label: str) -> None:
@@ -134,33 +134,46 @@ def main() -> None:
     assert horizontal_speed(state) <= ctrl.run_speed + 0.15, "strafe exceeded run speed cap"
     assert_pose_finite(state, ctrl, cfg, "turn/strafe")
 
-    # Unified surface regression: one finite indexed character-local mesh.
-    idle_state = pose.ControllerState()
-    idle_pose = assert_pose_finite(idle_state, ctrl, cfg, "unified body")
-    body = build_body_surface(idle_pose, resolution=(28, 60, 24))
-    assert body.vertices.ndim == 2 and body.vertices.shape[1] == 3
-    assert body.normals.shape == body.vertices.shape
-    assert body.faces.ndim == 2 and body.faces.shape[1] == 3 and len(body.faces) > 1000
-    assert np.isfinite(body.vertices).all() and np.isfinite(body.normals).all()
-    assert body.vertices[:, 1].min() > -0.10 and body.vertices[:, 1].max() < 2.0
+    # Rigged character regression: static bind mesh, normalized four-bone weights,
+    # stable topology and deformation through the actual walk/run/sprint poses.
+    bind_state = pose.ControllerState()
+    bind_pose = assert_pose_finite(bind_state, ctrl, cfg, "humanoid bind")
+    mesh = build_humanoid(bind_pose)
+    assert mesh.bind_vertices.ndim == 2 and mesh.bind_vertices.shape[1] == 3
+    assert mesh.faces.ndim == 2 and mesh.faces.shape[1] == 3 and len(mesh.faces) > 1000
+    assert mesh.weights.shape == (len(mesh.bind_vertices), len(mesh.bone_names))
+    assert np.isfinite(mesh.bind_vertices).all() and np.isfinite(mesh.weights).all()
+    assert np.allclose(mesh.weights.sum(axis=1), 1.0, atol=1e-5), "skin weights must sum to one"
+    assert mesh.weights.shape[1] >= 12, "expected articulated body rig"
+    for mode in ("Walk", "Run", "Sprint"):
+        moving = pose.ControllerState()
+        advance(moving, ctrl, cfg, mode, .8)
+        pdata = pose.build_pose(moving, ctrl, cfg)
+        local = {key: ([np.asarray(x)-moving.position for x in value]
+                       if isinstance(value,list) and value and np.asarray(value[0]).shape==(3,)
+                       else np.asarray(value)-moving.position
+                       if isinstance(value,np.ndarray) and value.shape==(3,) else value)
+                 for key,value in pdata.items()}
+        skinned, normals = skin_humanoid(mesh, local)
+        assert skinned.shape == mesh.bind_vertices.shape and normals.shape == skinned.shape
+        assert np.isfinite(skinned).all() and np.isfinite(normals).all()
+        assert np.linalg.norm(skinned-mesh.bind_vertices) > .02, f"{mode}: rig did not deform"
 
-    # Translating the controller must not push the character mesh outside its
-    # local extraction volume; the renderer applies root translation separately.
-    moving_state = pose.ControllerState()
-    advance(moving_state, ctrl, cfg, "Run", 0.8)
-    moving_pose = pose.build_pose(moving_state, ctrl, cfg)
-    local_pose = {
-        key: ([np.asarray(v) - moving_state.position for v in value]
-              if isinstance(value, list) and value and np.asarray(value[0]).shape == (3,)
-              else np.asarray(value) - moving_state.position
-              if isinstance(value, np.ndarray) and value.shape == (3,)
-              else value)
-        for key, value in moving_pose.items()
-    }
-    moving_body = build_body_surface(local_pose, resolution=(28, 60, 24))
-    assert moving_body.vertices[:, 1].min() > -0.10
-    assert moving_body.vertices[:, 1].max() < 2.0
-    assert len(moving_body.faces) > 1000
+    # Jump must leave the ground, reach an apex, then land without invalid poses.
+    jump = pose.ControllerState()
+    pose.step_controller(jump, ctrl, "Idle", None, 1/60, True)
+    assert jump.jumped_this_step and not jump.grounded, "jump did not take off"
+    apex = float(jump.position[1])
+    landed = False
+    for _ in range(180):
+        pose.step_controller(jump, ctrl, "Idle", None, 1/60, False)
+        assert_pose_finite(jump, ctrl, cfg, "jump")
+        apex = max(apex, float(jump.position[1]))
+        if jump.grounded and jump.position[1] == 0.0:
+            landed = True
+            break
+    assert apex > .35, f"jump height too small: {apex:.3f}"
+    assert landed, "jump failed to land and recover"
 
     templates = pose.build_part_templates()
     for name, (triangles, _) in templates.items():
@@ -168,4 +181,4 @@ def main() -> None:
         for a, b, c, normal in triangles:
             assert all(np.isfinite(v).all() for v in (a, b, c, normal)), f"non-finite mesh data: {name}"
 
-    print("PASS: walk/run/sprint, foot planting, transitions, turning, legacy mesh and unified anatomical surface.")
+    print("PASS: walk/run/sprint, foot planting, transitions, turning, weighted humanoid skinning and jump/landing.")
