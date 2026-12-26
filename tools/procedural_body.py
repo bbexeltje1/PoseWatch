@@ -179,7 +179,9 @@ def _skin_weights(vertices, bones):
         raw = 1.0 / np.maximum(chosen_dist + 0.04, 1e-5) ** 3
         local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
         chosen_bones = candidate_ids[chosen_local]
-        np.put_along_axis(weights[vertex_ids], chosen_bones, local.astype(np.float32), axis=1)
+        row_weights = np.zeros((len(vertex_ids), len(bones)), dtype=np.float32)
+        np.put_along_axis(row_weights, chosen_bones, local.astype(np.float32), axis=1)
+        weights[vertex_ids] = row_weights
 
     root_spine = [
         bone_index[name] for name in ("root", "spine", "neck", "head")
