@@ -1208,24 +1208,23 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             wrist_direction = safe_norm(wrist_offset, torso_fwd)
             req_wrist = shoulder + wrist_direction * min_run_reach
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
-        # Keep the elbow flexion on one anatomical hinge side for the whole
-        # stride. The previous pole reversed sign whenever the wrist crossed
-        # the torso, making the forearm rotate around the elbow in the opposite
-        # direction every half-cycle. Project a stable rear/down pole into the
-        # plane perpendicular to the upper-arm axis, with a small outward bias.
+        # Keep elbow flexion on one anatomical hinge side for the whole stride.
+        # This pole bends forward/down relative to the upper arm; the previous
+        # rear/up pole made the far elbow ride above the shoulder. The pole is
+        # projected into the arm's sagittal plane, with a small outward bias.
         arm_axis = safe_norm(wrist - shoulder, torso_fwd)
         sagittal_bend = safe_norm(np.cross(torso_right, arm_axis), torso_fwd)
         outward_direction = torso_right * sign
         outward_bend = outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis))
         outward_bend = safe_norm(outward_bend, outward_direction)
         arm_bend = (
-            -sagittal_bend * 0.62
+            sagittal_bend * 0.62
             + outward_bend * 0.14
-            + np.array([0.0, 0.10, 0.0])
+            + np.array([0.0, -0.10, 0.0])
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * (0.18 * air_blend)
-        arm_bend = safe_norm(arm_bend, -sagittal_bend)
+        arm_bend = safe_norm(arm_bend, sagittal_bend)
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
