@@ -139,7 +139,7 @@ def _bones(p):
     return bones
 
 
-def _skin_weights(vertices, bones, arm_surface_distances):
+def _skin_weights(vertices, bones, arm_surface_distances, material_colors):
     """Weight each arm only from its own tagged SDF surface.
 
     Arm vertex ownership comes from the exact left/right arm volumes used to
@@ -154,6 +154,16 @@ def _skin_weights(vertices, bones, arm_surface_distances):
         values.shape != (len(vertices),) for values in arm_surface_distances
     ):
         raise ValueError("Expected one SDF distance value per vertex for each arm.")
+    material_colors = np.asarray(material_colors, dtype=np.float64)
+    if material_colors.shape != (len(vertices), 3):
+        raise ValueError("Expected one RGB material colour per mesh vertex.")
+    # Only the orange body surface can belong to the orange arm chains. This
+    # excludes white hip armor even when a relaxed arm volume overlaps it.
+    orange_surface = (
+        (material_colors[:, 0] > 0.52)
+        & (material_colors[:, 0] > material_colors[:, 1] * 1.38)
+        & (material_colors[:, 0] > material_colors[:, 2] * 1.85)
+    )
 
     bone_names = [item[0] for item in bones]
     bone_index = {name: index for index, name in enumerate(bone_names)}
@@ -230,7 +240,8 @@ def _skin_weights(vertices, bones, arm_surface_distances):
         # surface. A narrow signed-distance band includes that seam but excludes
         # the waist, hip plates and thighs even when they are nearby in the bind pose.
         arm_mask = (
-            (arm_distance <= 0.075)
+            orange_surface
+            & (arm_distance <= 0.075)
             & (arm_distance >= -0.12)
             & (y > 0.82)
             & (sign * x > 0.12)
@@ -562,6 +573,7 @@ def build_humanoid(p):
         vertices,
         bones,
         (point_group_sdf["arm_l"], point_group_sdf["arm_r"]),
+        colors,
     )
 
     return SkinnedHumanoid(
