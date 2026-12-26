@@ -732,8 +732,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     eff_stride = cfg.stride_length_m * stride_factor
     min_walk_stance = 0.5 + 0.5 * cfg.double_support_fraction
     stance = clamp(
-        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.52)
-        + sprint_blend * 0.48,
+        (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.44)
+        + sprint_blend * 0.38,
         0.38,
         0.82,
     )
@@ -895,8 +895,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward. Avoid the
         # previous extreme overhead lift which folded the forearms behind the head.
-        jump_reach = air_blend * (0.255 + 0.035 * jump_rise + 0.015 * jump_apex)
-        wrist_drop -= air_blend * (0.155 + 0.025 * jump_rise)
+        jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
+        wrist_drop = wrist_drop * (1.0 - air_blend) - air_blend * (0.10 + 0.035 * jump_rise)
         wrist_drop = clamp(wrist_drop, -0.22, 0.42)
         lateral = sign * (0.045 + 0.008 * gait_activity + 0.006 * air_blend)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
