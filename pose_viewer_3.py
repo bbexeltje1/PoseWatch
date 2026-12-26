@@ -171,7 +171,41 @@ class ControllerConfig:
 
 
 @dataclass
+class GaitProfile:
+    """Shape controls for one gait; shared IK and mesh remain unchanged."""
+
+    stride_scale: float = 1.0
+    stance_scale: float = 1.0
+    step_height_scale: float = 1.0
+    knee_lift_scale: float = 1.0
+    arm_swing_scale: float = 1.0
+    elbow_flex_radians: float = 0.44
+    torso_lean_scale: float = 1.0
+    torso_twist_scale: float = 1.0
+    pelvis_bob_scale: float = 1.0
+    swing_lift_exponent: float = 0.72
+    heel_lift_exponent: float = 0.72
+
+
+def default_gait_profiles() -> Dict[str, GaitProfile]:
+    """Neutral profiles retain the tuned PoseWatch gait until edited."""
+    return {
+        "idle": GaitProfile(elbow_flex_radians=0.22, step_height_scale=0.0),
+        "walk": GaitProfile(elbow_flex_radians=0.44),
+        "run": GaitProfile(elbow_flex_radians=0.90),
+        "sprint": GaitProfile(elbow_flex_radians=0.94),
+    }
+
+
+@dataclass
+class AnimationConfig:
+    walk_to_run_start_scale: float = 0.85
+    run_to_sprint_start_offset: float = 0.20
+    gaits: Dict[str, GaitProfile] = field(default_factory=default_gait_profiles)
+
+@dataclass
 class PoseConfig:
+    animations: AnimationConfig = field(default_factory=AnimationConfig)
     stride_length_m: float = 1.35
     step_height_m: float = 0.18
     stance_fraction: float = 0.62
@@ -264,6 +298,16 @@ def clamp(v: float, lo: float, hi: float) -> float:
     return lo if v < lo else (hi if v > hi else v)
 
 
+
+def blend_gait_profiles(a: GaitProfile, b: GaitProfile, weight: float) -> GaitProfile:
+    """Blend every gait control without switching pose solvers."""
+    t = clamp(weight, 0.0, 1.0)
+    values = {
+        name: getattr(a, name) + (getattr(b, name) - getattr(a, name)) * t
+        for name in GaitProfile.__dataclass_fields__
+    }
+    return GaitProfile(**values)
+
 def soft_limit(val: float, limit: float, softness: float = 0.22) -> float:
     if limit <= 1e-6:
         return 0.0
@@ -282,9 +326,13 @@ def _strip_cpp_comments_and_strings(text: str) -> str:
     return re.sub(r'"(?:\\.|[^"\\])*"', '""', no_line)
 
 
-def parse_cpp_overrides(cpp_text: str) -> Tuple[ControllerConfig, PoseConfig, ParseReport]:
-    ctrl = ControllerConfig()
-    pose = PoseConfig()
+def parse_cpp_overrides(
+    cpp_text: str,
+    base_ctrl: Optional[ControllerConfig] = None,
+    base_pose: Optional[PoseConfig] = None,
+) -> Tuple[ControllerConfig, PoseConfig, ParseReport]:
+    ctrl = ControllerConfig(**vars(base_ctrl)) if base_ctrl is not None else ControllerConfig()
+    pose = PoseConfig(**vars(base_pose)) if base_pose is not None else PoseConfig()
     matched: List[str] = []
     warnings: List[str] = []
     errors: List[str] = []
@@ -1315,31 +1363,76 @@ def draw_joint_sphere(quadric, name: str, pos: np.ndarray, radius: float = 0.026
 
 def build_preset_payload(ctrl_cfg: ControllerConfig, pose_cfg: PoseConfig) -> Dict[str, object]:
     payload: Dict[str, object] = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "controller": {
             "radiusMeters": ctrl_cfg.radius_m,
             "standingHeightMeters": ctrl_cfg.standing_height_m,
+            "roomHalfExtentMeters": ctrl_cfg.room_half_extent_m,
             "walkSpeedMetersPerSecond": ctrl_cfg.walk_speed,
             "runSpeedMetersPerSecond": ctrl_cfg.run_speed,
             "sprintSpeedMetersPerSecond": ctrl_cfg.sprint_speed,
+            "groundAccelerationMetersPerSecondSquared": ctrl_cfg.ground_accel,
+            "brakingMetersPerSecondSquared": ctrl_cfg.braking,
+            "airControlAccelerationMetersPerSecondSquared": ctrl_cfg.air_accel,
+            "groundFrictionPerSecond": ctrl_cfg.ground_friction,
+            "airDragPerSecond": ctrl_cfg.air_drag,
+            "gravityMetersPerSecondSquared": ctrl_cfg.gravity,
+            "jumpSpeedMetersPerSecond": ctrl_cfg.jump_speed,
+            "jumpBufferSeconds": ctrl_cfg.jump_buffer_s,
+            "coyoteTimeSeconds": ctrl_cfg.coyote_time_s,
+            "turnSpeedRadiansPerSecond": ctrl_cfg.turn_speed,
         },
         "pose": {
             "strideLengthMeters": pose_cfg.stride_length_m,
             "stepHeightMeters": pose_cfg.step_height_m,
-            "torsoLeanScale": pose_cfg.torso_lean_scale,
+            "stanceFraction": pose_cfg.stance_fraction,
+            "doubleSupportFraction": pose_cfg.double_support_fraction,
+            "legStrideScale": pose_cfg.leg_stride_scale,
             "armSwingScale": pose_cfg.arm_swing_scale,
+            "kneeFlexScale": pose_cfg.knee_flex_scale,
+            "elbowFlexScale": pose_cfg.elbow_flex_scale,
             "pelvisBobMeters": pose_cfg.pelvis_bob_m,
+            "torsoLeanScale": pose_cfg.torso_lean_scale,
+            "handTipForearmFraction": pose_cfg.hand_tip_forearm_fraction,
+            "handTipForwardOffsetMeters": pose_cfg.hand_tip_forward_offset_m,
+            "forearmBoneRadiusZ": pose_cfg.forearm_radius_z,
             "idlePelvisLiftMeters": pose_cfg.idle_pelvis_lift_m,
             "idleKneeBendBias": pose_cfg.idle_knee_bend_bias,
             "idleElbowFlex": pose_cfg.idle_elbow_flex,
             "kneePoleSide": pose_cfg.knee_pole_side,
             "armSwingInvert": pose_cfg.arm_swing_invert,
             "flipArms": pose_cfg.flip_arms,
-            "handTipForearmFraction": pose_cfg.hand_tip_forearm_fraction,
-            "handTipForwardOffsetMeters": pose_cfg.hand_tip_forward_offset_m,
-            "forearmBoneRadiusZ": pose_cfg.forearm_radius_z,
+        },
+        "animations": {
+            "transitions": {
+                "walkToRunStartScale": pose_cfg.animations.walk_to_run_start_scale,
+                "runToSprintStartOffsetMetersPerSecond": pose_cfg.animations.run_to_sprint_start_offset,
+            },
+            "gaits": {
+                name: {
+                    "strideScale": profile.stride_scale,
+                    "stanceScale": profile.stance_scale,
+                    "stepHeightScale": profile.step_height_scale,
+                    "kneeLiftScale": profile.knee_lift_scale,
+                    "armSwingScale": profile.arm_swing_scale,
+                    "elbowFlexRadians": profile.elbow_flex_radians,
+                    "torsoLeanScale": profile.torso_lean_scale,
+                    "torsoTwistScale": profile.torso_twist_scale,
+                    "pelvisBobScale": profile.pelvis_bob_scale,
+                    "swingLiftExponent": profile.swing_lift_exponent,
+                    "heelLiftExponent": profile.heel_lift_exponent,
+                }
+                for name, profile in pose_cfg.animations.gaits.items()
+            },
         },
     }
+    for key, value in (
+        ("showMesh", pose_cfg.show_mesh_override),
+        ("showSkeleton", pose_cfg.show_skel_override),
+        ("showCapsule", pose_cfg.show_caps_override),
+    ):
+        if value is not None:
+            payload["pose"][key] = value
     if _manual_joint_offsets:
         payload["manualJointOffsets"] = {
             k: [round(float(x), 5) for x in v] for k, v in _manual_joint_offsets.items()
@@ -1347,22 +1440,154 @@ def build_preset_payload(ctrl_cfg: ControllerConfig, pose_cfg: PoseConfig) -> Di
     return payload
 
 
-def load_preset_offsets_if_present() -> None:
+def load_preset_if_present(ctrl_cfg: ControllerConfig, pose_cfg: PoseConfig) -> List[str]:
+    """Load preset values over defaults; return non-fatal validation warnings.
+
+    Schema version 1 presets remain supported. Missing keys retain the current
+    defaults, so older and partially edited presets continue to work.
+    """
     global _manual_joint_offsets
     preset_path = VIEWER_DIR / "pose_preset.json"
+    warnings: List[str] = []
     if not preset_path.exists():
-        return
+        return warnings
+
+    controller_fields = {
+        "radiusMeters": ("radius_m", 0.05, 2.0),
+        "standingHeightMeters": ("standing_height_m", 0.5, 4.0),
+        "roomHalfExtentMeters": ("room_half_extent_m", 1.0, 5000.0),
+        "walkSpeedMetersPerSecond": ("walk_speed", 0.0, 20.0),
+        "runSpeedMetersPerSecond": ("run_speed", 0.0, 30.0),
+        "sprintSpeedMetersPerSecond": ("sprint_speed", 0.0, 40.0),
+        "groundAccelerationMetersPerSecondSquared": ("ground_accel", 0.0, 200.0),
+        "brakingMetersPerSecondSquared": ("braking", 0.0, 200.0),
+        "airControlAccelerationMetersPerSecondSquared": ("air_accel", 0.0, 100.0),
+        "groundFrictionPerSecond": ("ground_friction", 0.0, 50.0),
+        "airDragPerSecond": ("air_drag", 0.0, 20.0),
+        "gravityMetersPerSecondSquared": ("gravity", 0.0, 100.0),
+        "jumpSpeedMetersPerSecond": ("jump_speed", 0.0, 40.0),
+        "jumpBufferSeconds": ("jump_buffer_s", 0.0, 2.0),
+        "coyoteTimeSeconds": ("coyote_time_s", 0.0, 2.0),
+        "turnSpeedRadiansPerSecond": ("turn_speed", 0.0, 100.0),
+    }
+    pose_fields = {
+        "strideLengthMeters": ("stride_length_m", 0.1, 5.0),
+        "stepHeightMeters": ("step_height_m", 0.0, 1.5),
+        "stanceFraction": ("stance_fraction", 0.05, 0.99),
+        "doubleSupportFraction": ("double_support_fraction", 0.0, 0.8),
+        "legStrideScale": ("leg_stride_scale", 0.05, 4.0),
+        "armSwingScale": ("arm_swing_scale", 0.0, 4.0),
+        "kneeFlexScale": ("knee_flex_scale", 0.2, 3.0),
+        "elbowFlexScale": ("elbow_flex_scale", 0.2, 3.0),
+        "pelvisBobMeters": ("pelvis_bob_m", 0.0, 0.5),
+        "torsoLeanScale": ("torso_lean_scale", 0.0, 1.5),
+        "handTipForearmFraction": ("hand_tip_forearm_fraction", 0.0, 2.0),
+        "handTipForwardOffsetMeters": ("hand_tip_forward_offset_m", -1.0, 1.0),
+        "forearmBoneRadiusZ": ("forearm_radius_z", 0.005, 0.5),
+        "idlePelvisLiftMeters": ("idle_pelvis_lift_m", -0.25, 0.35),
+        "idleKneeBendBias": ("idle_knee_bend_bias", -1.0, 1.0),
+        "idleElbowFlex": ("idle_elbow_flex", -1.0, 2.5),
+        "kneePoleSide": ("knee_pole_side", -2.5, 2.5),
+    }
+    gait_fields = {
+        "strideScale": ("stride_scale", 0.1, 4.0),
+        "stanceScale": ("stance_scale", 0.25, 1.5),
+        "stepHeightScale": ("step_height_scale", 0.0, 3.0),
+        "kneeLiftScale": ("knee_lift_scale", 0.0, 4.0),
+        "armSwingScale": ("arm_swing_scale", 0.0, 4.0),
+        "elbowFlexRadians": ("elbow_flex_radians", -1.0, 2.5),
+        "torsoLeanScale": ("torso_lean_scale", 0.0, 3.0),
+        "torsoTwistScale": ("torso_twist_scale", 0.0, 3.0),
+        "pelvisBobScale": ("pelvis_bob_scale", 0.0, 3.0),
+        "swingLiftExponent": ("swing_lift_exponent", 0.2, 2.0),
+        "heelLiftExponent": ("heel_lift_exponent", 0.2, 2.0),
+    }
+
+    def apply_numeric_fields(target: object, section: object, field_map: Dict[str, Tuple[str, float, float]], label: str) -> None:
+        if not isinstance(section, dict):
+            if section is not None:
+                warnings.append(f"Preset '{label}' section must be an object; defaults kept.")
+            return
+        for json_name, (attr, lo, hi) in field_map.items():
+            if json_name not in section:
+                continue
+            value = section[json_name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                warnings.append(f"Ignored invalid {label}.{json_name} value.")
+                continue
+            numeric = float(value)
+            if numeric < lo or numeric > hi:
+                warnings.append(f"Clamped {label}.{json_name} to [{lo:g}, {hi:g}].")
+                numeric = clamp(numeric, lo, hi)
+            setattr(target, attr, numeric)
+
     try:
         data = json.loads(preset_path.read_text(encoding="utf-8"))
-        raw = data.get("manualJointOffsets")
-        if isinstance(raw, dict):
+        if not isinstance(data, dict):
+            return ["Preset root must be a JSON object; defaults kept."]
+        apply_numeric_fields(ctrl_cfg, data.get("controller"), controller_fields, "controller")
+        apply_numeric_fields(pose_cfg, data.get("pose"), pose_fields, "pose")
+
+        pose_section = data.get("pose", {})
+        if isinstance(pose_section, dict):
+            for json_name, attr in (
+                ("armSwingInvert", "arm_swing_invert"),
+                ("flipArms", "flip_arms"),
+                ("showMesh", "show_mesh_override"),
+                ("showSkeleton", "show_skel_override"),
+                ("showCapsule", "show_caps_override"),
+            ):
+                if json_name in pose_section:
+                    value = pose_section[json_name]
+                    if isinstance(value, bool):
+                        setattr(pose_cfg, attr, value)
+                    elif json_name in ("showMesh", "showSkeleton", "showCapsule") and value is None:
+                        setattr(pose_cfg, attr, None)
+                    else:
+                        warnings.append(f"Ignored invalid pose.{json_name} value.")
+
+        animation_section = data.get("animations", {})
+        if isinstance(animation_section, dict):
+            transitions = animation_section.get("transitions", {})
+            apply_numeric_fields(
+                pose_cfg.animations,
+                transitions,
+                {
+                    "walkToRunStartScale": ("walk_to_run_start_scale", 0.1, 1.5),
+                    "runToSprintStartOffsetMetersPerSecond": ("run_to_sprint_start_offset", 0.0, 10.0),
+                },
+                "animations.transitions",
+            )
+            raw_gaits = animation_section.get("gaits", {})
+            if isinstance(raw_gaits, dict):
+                for gait_name, raw_profile in raw_gaits.items():
+                    if not isinstance(gait_name, str) or not isinstance(raw_profile, dict):
+                        warnings.append("Ignored malformed animation gait entry.")
+                        continue
+                    profile = pose_cfg.animations.gaits.setdefault(gait_name, GaitProfile())
+                    apply_numeric_fields(profile, raw_profile, gait_fields, f"animations.gaits.{gait_name}")
+            elif raw_gaits is not None:
+                warnings.append("Preset 'animations.gaits' must be an object; default gait profiles kept.")
+        elif animation_section is not None:
+            warnings.append("Preset 'animations' section must be an object; default animation profiles kept.")
+
+        raw_offsets = data.get("manualJointOffsets")
+        if isinstance(raw_offsets, dict):
             cleaned: Dict[str, List[float]] = {}
-            for k, v in raw.items():
-                if isinstance(v, list) and len(v) == 3:
-                    cleaned[str(k)] = [float(v[0]), float(v[1]), float(v[2])]
+            for key, value in raw_offsets.items():
+                if (
+                    isinstance(value, list)
+                    and len(value) == 3
+                    and all(not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) for v in value)
+                ):
+                    cleaned[str(key)] = [float(value[0]), float(value[1]), float(value[2])]
+                else:
+                    warnings.append(f"Ignored invalid manual joint offset '{key}'.")
             _manual_joint_offsets = cleaned
-    except Exception:
-        pass
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        warnings.append(f"Could not load {preset_path.name}: {exc}")
+    return warnings
+
 
 
 def export_pose_files(ctrl_cfg: ControllerConfig, pose_cfg: PoseConfig, cpp_text: Optional[str] = None) -> None:
@@ -1393,15 +1618,22 @@ def main() -> None:
             print(f"[ERR] {exc}", file=sys.stderr)
             sys.exit(1)
 
-    ctrl_cfg, pose_cfg, report = parse_cpp_overrides(cpp_text)
-    load_preset_offsets_if_present()
+    if args.file:
+        base_ctrl, base_pose = ControllerConfig(), PoseConfig()
+        preset_warnings = load_preset_if_present(base_ctrl, base_pose)
+        ctrl_cfg, pose_cfg, report = parse_cpp_overrides(cpp_text, base_ctrl, base_pose)
+    else:
+        ctrl_cfg, pose_cfg, report = parse_cpp_overrides(cpp_text)
+        preset_warnings = load_preset_if_present(ctrl_cfg, pose_cfg)
+    for warning in preset_warnings:
+        print(f"[PRESET WARN] {warning}")
     print(f"[{'ERR' if report.errors else ('WARN' if report.warnings else 'OK')}] {label}: {report.summary()}")
 
     pygame.init()
     pygame.font.init()
     win_w, win_h = 1200, 800
     pygame.display.set_mode((win_w, win_h), DOUBLEBUF | OPENGL | RESIZABLE)
-    pygame.display.set_caption("Character Pose Viewer")
+    pygame.display.set_caption("PoseWatch — Character Pose Viewer")
     font = pygame.font.SysFont("consolas", 15)
     hud = HudTextureOverlay(font)
 
@@ -1425,10 +1657,10 @@ def main() -> None:
     modes = ("Idle", "Walk", "Run", "Sprint")
     mode_idx = 1
     playing = True
-    show_mesh = True
+    show_mesh = True if pose_cfg.show_mesh_override is None else pose_cfg.show_mesh_override
     show_wire = False
-    show_skel = True
-    show_caps = True
+    show_skel = True if pose_cfg.show_skel_override is None else pose_cfg.show_skel_override
+    show_caps = True if pose_cfg.show_caps_override is None else pose_cfg.show_caps_override
     show_hud = True
     jump_queued = False
     status_line = f"{label}: {report.summary()}"
