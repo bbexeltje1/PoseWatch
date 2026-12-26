@@ -25,7 +25,7 @@ from procedural_body import build_humanoid, skin_humanoid  # noqa: E402
 
 WIDTH, HEIGHT = 1100, 1120
 FPS, FRAME_COUNT = 30, 60
-CAPTURE_VERSION = "v0.10"
+CAPTURE_VERSION = "v0.11"
 TARGET = np.array([0.0, 0.98, 0.0], dtype=np.float64)
 EYE = TARGET + np.array([4.3, 1.20, -4.5], dtype=np.float64)
 
@@ -232,6 +232,10 @@ class GLRenderer:
         self.glBindBuffer(g["GL_ARRAY_BUFFER"], 0)
         self.glBindBuffer(g["GL_ELEMENT_ARRAY_BUFFER"], 0)
         self.glPixelStorei(0x0D05, 1)
+        forward = TARGET - EYE
+        forward /= max(float(np.linalg.norm(forward)), 1e-9)
+        floor_right = np.cross(forward, np.array([0.0, 1.0, 0.0], dtype=np.float64))
+        self.floor_right = floor_right / max(float(np.linalg.norm(floor_right)), 1e-9)
         self._closed = False
 
     def _draw_shadow_and_floor(self):
@@ -254,8 +258,10 @@ class GLRenderer:
         self.glColor3f(GRID[0] / 255.0, GRID[1] / 255.0, GRID[2] / 255.0)
         self.glLineWidth(1.2)
         self.glBegin(g["GL_LINES"])
-        self.glVertex3f(-2.2, 0.0, 0.0)
-        self.glVertex3f(2.2, 0.0, 0.0)
+        line_start = -2.2 * self.floor_right
+        line_end = 2.2 * self.floor_right
+        self.glVertex3f(float(line_start[0]), 0.0, float(line_start[2]))
+        self.glVertex3f(float(line_end[0]), 0.0, float(line_end[2]))
         self.glEnd()
         self.glEnable(g["GL_LIGHTING"])
 
@@ -265,7 +271,7 @@ class GLRenderer:
 
         self.glMatrixMode(g["GL_PROJECTION"])
         self.glLoadIdentity()
-        self.gluPerspective(42.0, WIDTH / HEIGHT, 0.1, 35.0)
+        self.gluPerspective(32.0, WIDTH / HEIGHT, 0.1, 35.0)
 
         self.glMatrixMode(g["GL_MODELVIEW"])
         self.glLoadIdentity()
