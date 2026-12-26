@@ -51,6 +51,12 @@ if ($requirementsHash -ne $installedHash) {
 }
 
 if ($Full) {
+    Write-Host "Running locomotion and arm-clearance validation before full render..." -ForegroundColor Cyan
+    & $venvPython (Join-Path $repoRoot "tools\test_locomotion_gait.py")
+    if ($LASTEXITCODE -ne 0) {
+        throw "Full-quality render blocked because locomotion validation failed. Use the fast preview while correcting the pose."
+    }
+
     $env:POSEWATCH_FAST_PREVIEW = "0"
     $gifPath = Join-Path $repoRoot "captures\running-cycle-v0.29.gif"
 }
