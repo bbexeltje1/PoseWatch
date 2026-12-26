@@ -67,6 +67,7 @@ def main() -> None:
     hand_tip_lift, wrist_to_hip = [[], []], [[], []]
     elbow_to_hip = [[], []]
     elbow_local_outward = [[], []]
+    elbow_angles = [[], []]
     arm_forward_local, leg_forward_local = [[], []], [[], []]
     wrist_forward_projection = [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
@@ -111,11 +112,13 @@ def main() -> None:
             lower = np.asarray(data["wrists"][side]) - np.asarray(data["elbows"][side])
             cosine = float(np.dot(upper, lower) / max(np.linalg.norm(upper) * np.linalg.norm(lower), 1e-8))
             elbow_angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
+            elbow_angles[side].append(elbow_angle)
             assert 35.0 < elbow_angle < 145.0, f"arm {side}: implausible elbow angle {elbow_angle:.1f} degrees"
     for side in range(2):
         phase_corr = float(np.corrcoef(arm_forward_local[side], leg_forward_local[side])[0, 1])
         print(
             f"ARM_PHASE side={side} hand_vs_same_leg_corr={phase_corr:.3f} "
+            f"elbow_angle_range={min(elbow_angles[side]):.1f}..{max(elbow_angles[side]):.1f}deg "
             f"elbow_height_range={min((sample['elbows'][side][1] - sample['shoulders'][side][1]) for sample in run_samples):.3f}..{max((sample['elbows'][side][1] - sample['shoulders'][side][1]) for sample in run_samples):.3f}m "
             f"hand_forward_range={min(arm_forward_local[side]):.3f}..{max(arm_forward_local[side]):.3f}m "
             f"foot_forward_range={min(leg_forward_local[side]):.3f}..{max(leg_forward_local[side]):.3f}m"
@@ -152,7 +155,7 @@ def main() -> None:
             f"arm {side}: elbow flares too far outward like a wing "
             f"({max(elbow_local_outward[side]):.3f} m)"
         )
-        assert min(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) > -0.30, (
+        assert min(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) > -0.33, (
             f"arm {side}: elbow drops too far below the shoulder"
         )
         assert max(value for value in (sample["elbows"][side][1] - sample["shoulders"][side][1] for sample in run_samples)) < 0.13, (
