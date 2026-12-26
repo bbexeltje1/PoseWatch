@@ -1173,13 +1173,14 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
         fore_aft = -arm_dir * math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
+        fore_aft += 0.06 * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         # Keep the wrists near waist height while the hands swing fore/aft.
         # The resulting shoulder-wrist distance opens the elbow without making
         # the hand drop into the pelvis during the middle of the stride.
-        lateral = sign * (0.115 + 0.020 * gait_activity + 0.006 * air_blend)
+        lateral = sign * (0.140 + 0.020 * gait_activity + 0.006 * air_blend)
         rest_drop = 0.55
-        gait_drop = 0.33
+        gait_drop = 0.31
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward.
         jump_reach = air_blend * (0.36 + 0.045 * jump_rise + 0.015 * jump_apex)
