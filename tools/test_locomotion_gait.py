@@ -121,7 +121,7 @@ def main() -> None:
                 outward_direction,
             )
             expected_pole = pose.safe_norm(
-                down_pole * 0.42 + back_pole * 0.30 + outward_pole * 0.28,
+                down_pole * 0.30 + back_pole * 0.20 + outward_pole * 0.50,
                 down_pole,
             )
             actual_elbow_pole = pose.safe_norm(elbow_perp, expected_pole)
