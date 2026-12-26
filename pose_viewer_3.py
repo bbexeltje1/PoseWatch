@@ -1178,7 +1178,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # Keep the wrists near waist height while the hands swing fore/aft.
         # The resulting shoulder-wrist distance opens the elbow without making
         # the hand drop into the pelvis during the middle of the stride.
-        lateral = sign * (0.140 + 0.020 * gait_activity + 0.006 * air_blend)
+        lateral = sign * (0.150 + 0.025 * gait_activity + 0.006 * air_blend)
         rest_drop = 0.55
         gait_drop = 0.31
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
