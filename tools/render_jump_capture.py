@@ -38,7 +38,6 @@ def main():
     frames[0].save(gif,save_all=True,append_images=frames[1:],duration=round(1000/FPS),loop=0,optimize=True,disposal=2)
     frames[12].save(out/f"jump-cycle-{VERSION}-preview.png",optimize=True)
     # Compact visual review of anticipation, ascent, apex, descent and recovery.
-    from PIL import ImageDraw
     picks=[0,5,10,16,22,30,42,60]
     thumbs=[]
     for idx in picks:
