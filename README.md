@@ -2,7 +2,7 @@
 
 PoseWatch is a real-time 3D character pose, skeleton, and procedural mesh viewer built with Python, Pygame, and PyOpenGL.
 
-It displays a procedural humanoid character with idle, walk, run, and sprint gait modes. You can orbit the camera, inspect the skeleton, move individual joints, and load numeric overrides from C++ source.
+It displays an Android Maxim-inspired procedural humanoid with idle, walk, run, and sprint gait modes. You can orbit the camera, inspect the skeleton, move individual joints, and load numeric overrides from C++ source.
 
 ## Requirements
 
@@ -46,6 +46,8 @@ To start with a C++ source file containing controller / pose assignments:
 ```bash
 python pose_viewer_3.py --file path/to/CharacterController.cpp
 ```
+
+Walk, run, and sprint share data-driven gait profiles. Per-foot world-space stance anchors, predicted Hermite swing trajectories, and a shared two-bone IK solver keep the same character mesh usable across movement modes.
 
 The application opens a resizable 3D window. It needs a local desktop session and an OpenGL-capable display; it is not a headless command-line renderer.
 
@@ -91,3 +93,13 @@ The application currently restores `manualJointOffsets` from `pose_preset.json` 
 ## License
 
 No license has been specified yet. Unless a license is added, standard copyright applies and others should not assume they have permission to redistribute or modify this project.
+
+## Animation implementation
+
+Editable idle/walk/run/sprint profiles are stored in pose_preset.json. The application loads the complete preset on startup and layers a supplied C++ file over it. Press F9 to export the current controller, pose, animation profiles, and manual joint offsets.
+
+See docs/ANIMATION_PROFILES.md for profile tuning, docs/ANDROID_MAXIM_REFERENCE.md for the mesh direction, and docs/LOCOMOTION_RESEARCH.md for the implemented locomotion methods.
+
+Run regression tests with:
+
+    python -m unittest discover -s tests -v
