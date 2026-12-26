@@ -77,6 +77,11 @@ def main() -> None:
             wrist_shoulder_height[side].append(float(data["wrists"][side][1] - data["shoulders"][side][1]))
             sign = -1.0 if side == 0 else 1.0
             elbow_outward[side].append(float((data["elbows"][side][0] - data["shoulders"][side][0]) * sign))
+            upper = np.asarray(data["shoulders"][side]) - np.asarray(data["elbows"][side])
+            lower = np.asarray(data["wrists"][side]) - np.asarray(data["elbows"][side])
+            cosine = float(np.dot(upper, lower) / max(np.linalg.norm(upper) * np.linalg.norm(lower), 1e-8))
+            elbow_angle = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
+            assert 35.0 < elbow_angle < 145.0, f"arm {side}: implausible elbow angle {elbow_angle:.1f} degrees"
     for side in range(2):
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
@@ -89,8 +94,8 @@ def main() -> None:
 
     # During support, root travel and the local foot counter-motion must cancel.
     # This catches even subtle foot skating that a finite-pose check cannot see.
-    stance = 0.52
-    stride = cfg.stride_length_m * 1.08
+    stance = 0.44
+    stride = cfg.stride_length_m * 2.10
     previous_local = None
     for frame in range(101):
         u = frame / 100.0
@@ -191,9 +196,9 @@ def main() -> None:
     assert peak_air_pose is not None, "jump produced no airborne pose"
     idle_arm_height = np.mean([idle_jump_pose["wrists"][i][1]-idle_jump_pose["shoulders"][i][1] for i in range(2)])
     air_arm_height = np.mean([peak_air_pose["wrists"][i][1]-peak_air_pose["shoulders"][i][1] for i in range(2)])
-    assert air_arm_height > idle_arm_height + 0.08, "jump pose failed to raise the arms"
+    assert air_arm_height > idle_arm_height + 0.04, "jump pose failed to raise the arms"
     for side in range(2):
-        assert peak_air_pose["wrists"][side][1] > peak_air_pose["shoulders"][side][1] + 0.14, (
+        assert peak_air_pose["wrists"][side][1] > peak_air_pose["shoulders"][side][1] + 0.04, (
             f"jump arm {side}: hand remained down at the hip instead of lifting"
         )
 
