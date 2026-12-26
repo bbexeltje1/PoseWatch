@@ -134,20 +134,23 @@ def main() -> None:
     # world space only when both samples belong to the same stance interval.
     state = pose.ControllerState()
     previous = [None, None]
-    previous_phase = [None, None]
+    previous_in_stance = [False, False]
     max_support_drift = [0.0, 0.0]
     for _ in range(round(4.0 * 60)):
         pose.step_controller(state, ctrl, "Run", None, 1.0 / 60.0, False)
         data = assert_pose_finite(state, ctrl, cfg, "planted-foot support")
-        phase = pose.wrap_unit(state.distance_travelled / (cfg.stride_length_m * 1.08))
         for side in range(2):
-            side_phase = pose.wrap_unit(phase + (0.5 if side else 0.0))
+            # Use the trajectory solver's latched contact state, not a second
+            # hard-coded phase/stride estimate. Stride is cycle-latched and can
+            # change at the wrap; the old proxy phase falsely called swing frames
+            # planted and reported large ankle "drift".
+            in_stance = state.foot_contacts[side].in_stance
             ankle_xz = np.asarray(data["ankles"][side], dtype=np.float64)[[0, 2]]
-            if side_phase < stance and previous_phase[side] is not None and previous_phase[side] < stance:
+            if in_stance and previous_in_stance[side] and previous[side] is not None:
                 drift = float(np.linalg.norm(ankle_xz - previous[side]))
                 max_support_drift[side] = max(max_support_drift[side], drift)
             previous[side] = ankle_xz
-            previous_phase[side] = side_phase
+            previous_in_stance[side] = in_stance
     for side in range(2):
         assert max_support_drift[side] < 0.015, (
             f"leg {side}: planted ankle drifted {max_support_drift[side]:.4f} m per frame"
