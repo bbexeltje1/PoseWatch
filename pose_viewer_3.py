@@ -1252,6 +1252,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         "hand_tips": hand_tips,
         "torso_lean": torso_lean,
         "torso_twist": torso_twist,
+        "torso_forward": torso_fwd.copy(),
+        "torso_right": torso_right.copy(),
     }
     _apply_joint_offsets(pose_dict, _manual_joint_offsets, weight=1.0)
     return pose_dict

@@ -66,6 +66,7 @@ def main() -> None:
     wrist_lift, wrist_shoulder_height, elbow_outward = [[], []], [[], []], [[], []]
     hand_tip_lift, wrist_to_hip = [[], []], [[], []]
     elbow_to_hip = [[], []]
+    elbow_local_outward = [[], []]
     wrist_forward_projection = [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
@@ -94,6 +95,9 @@ def main() -> None:
             ))
             sign = -1.0 if side == 0 else 1.0
             elbow_outward[side].append(float((data["elbows"][side][0] - data["shoulders"][side][0]) * sign))
+            local_right = np.asarray(data["torso_right"], dtype=np.float64)
+            elbow_delta = np.asarray(data["elbows"][side]) - np.asarray(data["shoulders"][side])
+            elbow_local_outward[side].append(float(np.dot(elbow_delta, local_right) * sign))
             upper = np.asarray(data["shoulders"][side]) - np.asarray(data["elbows"][side])
             lower = np.asarray(data["wrists"][side]) - np.asarray(data["elbows"][side])
             cosine = float(np.dot(upper, lower) / max(np.linalg.norm(upper) * np.linalg.norm(lower), 1e-8))
@@ -105,7 +109,8 @@ def main() -> None:
             f"elbow_hip_min={min(elbow_to_hip[side]):.3f}m "
             f"wrist_height_min={min(wrist_lift[side]):.3f}m "
             f"hand_height_min={min(hand_tip_lift[side]):.3f}m "
-            f"elbow_outward_range={min(elbow_outward[side]):.3f}..{max(elbow_outward[side]):.3f}m"
+            f"elbow_outward_world={min(elbow_outward[side]):.3f}..{max(elbow_outward[side]):.3f}m "
+            f"elbow_outward_local={min(elbow_local_outward[side]):.3f}..{max(elbow_local_outward[side]):.3f}m"
         )
 
     for side in range(2):
