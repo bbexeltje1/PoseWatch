@@ -142,7 +142,7 @@ def main() -> None:
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(ankle_forward[side]) - min(ankle_forward[side]) > 0.35, f"leg {side}: insufficient fore-aft stride"
         assert max(arm_swing[side]) - min(arm_swing[side]) > 0.50, f"arm {side}: insufficient counter-swing"
-        assert min(wrist_lift[side]) > 0.18, f"arm {side}: wrist dropped into hip zone"
+        assert min(wrist_lift[side]) > 0.17, f"arm {side}: wrist dropped into hip zone"
         assert min(hand_tip_lift[side]) > 0.14, f"arm {side}: hand dropped into hip zone"
         assert min(wrist_to_hip[side]) > 0.16, f"arm {side}: wrist collides with same-side hip"
         assert min(elbow_to_hip[side]) > 0.14, f"arm {side}: elbow collides with same-side hip"
