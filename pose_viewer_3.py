@@ -884,15 +884,15 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # reach-length calculation drove the wrists down beside the pelvis,
         # making the arms look glued to the hips in run and jump poses.
         arm_activity = max(gait_activity, air_blend)
-        lat_reach = sign * (0.105 + 0.025 * arm_activity)
+        lat_reach = sign * (0.075 + 0.012 * arm_activity)
         wrist_drop = (
             0.255 * (1.0 - gait_activity)
-            + (0.085 * (1.0 - sprint_blend) + 0.065 * sprint_blend) * gait_activity
-            - air_blend * (0.205 + 0.075 * jump_rise + 0.055 * jump_apex)
+            + (0.145 * (1.0 - sprint_blend) + 0.115 * sprint_blend) * gait_activity
+            - air_blend * (0.275 + 0.045 * jump_rise + 0.025 * jump_apex)
         )
         # Negative values deliberately lift the hands above shoulder level
         # during flight; don't clamp the jump pose back down to the waist.
-        wrist_drop = clamp(wrist_drop, -0.085, 0.285)
+        wrist_drop = clamp(wrist_drop, -0.105, 0.285)
         pump = arm_swing * (1.0 + 0.10 * run_blend + 0.16 * sprint_blend)
         req_wrist = (
             shoulder
@@ -903,7 +903,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # Keep the elbow visibly outside the ribcage while bending it back
         # against the hand's forward/back pump direction.
-        arm_bend = torso_right * (sign * 0.58) - torso_fwd * 0.72 + np.array([0.0, -0.06, 0.0])
+        arm_bend = torso_right * (sign * 0.28) - torso_fwd * 0.92 + np.array([0.0, -0.08, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
