@@ -1224,7 +1224,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         rearward_bend = rearward_direction - arm_axis * float(np.dot(rearward_direction, arm_axis))
         rearward_bend = safe_norm(rearward_bend, outward_bend)
         arm_bend = safe_norm(
-            downward_bend * 0.55 + rearward_bend * 0.45,
+            downward_bend * 0.45 + rearward_bend * 0.55,
             downward_bend,
         )
         if air_blend > 0.0:
