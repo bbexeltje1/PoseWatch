@@ -1194,7 +1194,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # Keep the hands between lower chest and waist height, clear of
         # the iliac crest and outer hip armor throughout the back-swing.
         wrist_drop = clamp(wrist_drop, -0.12, 0.28)
-        lateral = sign * (0.030 + 0.008 * gait_activity + 0.004 * air_blend)
+        lateral = sign * (0.082 + 0.018 * gait_activity + 0.006 * air_blend)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
         # Preserve the wrist target's actual swing direction, but keep its

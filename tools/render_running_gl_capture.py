@@ -30,7 +30,7 @@ if FAST_PREVIEW:
 else:
     WIDTH, HEIGHT = 1100, 1120
     FPS, FRAME_COUNT = 30, 60
-CAPTURE_VERSION = "v0.29"
+CAPTURE_VERSION = "v0.30"
 TARGET = np.array([0.0, 1.0, 0.0], dtype=np.float64)
 EYE = TARGET + np.array([4.6, 1.0, -1.4], dtype=np.float64)
 
@@ -411,8 +411,10 @@ def render():
         f"depth-buffered OpenGL frames at {FPS} FPS "
         f"({FRAME_COUNT / FPS:.2f}s), stable speed {stable_speed:.2f} m/s, "
         f"mesh {len(character_mesh.bind_vertices)} vertices / "
-        f"{len(character_mesh.faces)} triangles: {CAPTURE_VERSION}"
+        f"{len(character_mesh.faces)} triangles / "
+        f"{len(character_mesh.part_names)} separate components: {CAPTURE_VERSION}"
     )
+    print("MESH_PARTS: " + ", ".join(character_mesh.part_names))
 
 
 if __name__ == "__main__":
