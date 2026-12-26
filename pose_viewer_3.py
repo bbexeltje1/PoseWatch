@@ -806,7 +806,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     nbp_elbow = max(cfg.idle_elbow_flex, 0.16)
     elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 0.90
     elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 0.94
-    arm_amp = ((1.0 - run_blend) * 0.18 + run_blend * 0.34 + sprint_blend * 0.38) * cfg.arm_swing_scale
+    arm_amp = ((1.0 - run_blend) * 0.15 + run_blend * 0.25 + sprint_blend * 0.29) * cfg.arm_swing_scale
 
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
@@ -873,15 +873,15 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
 
         # Collarbone (clavicle) protraction & lift before shoulder IK
         clav_fwd = arm_swing * 0.18 + 0.014 * sprint_blend * gait_activity
-        clav_lift = max(0.0, arm_swing) * 0.12 + (0.010 * run_blend + 0.016 * sprint_blend) * gait_activity + air_blend * (0.075 + 0.035 * jump_rise)
+        clav_lift = max(0.0, arm_swing) * 0.055 + (0.006 * run_blend + 0.010 * sprint_blend) * gait_activity + air_blend * (0.025 + 0.018 * jump_rise)
         clavicle = chest + torso_right * (sign * 0.115) + torso_fwd * clav_fwd + np.array([0.0, clav_lift, 0.0])
         shoulder = clavicle + torso_right * (sign * 0.130) + torso_fwd * (0.015 * idle_factor)
 
         # Anatomical arm targets are defined in the torso frame rather than
         # inferred from foot reach.  Hands stay beside the body at rest,
         # travel fore/aft during gait, and rise only during the jump flight.
-        walk_swing = 0.105 * (1.0 - run_blend) + 0.145 * run_blend
-        run_swing = 0.185 * (1.0 - sprint_blend) + 0.215 * sprint_blend
+        walk_swing = 0.095 * (1.0 - run_blend) + 0.125 * run_blend
+        run_swing = 0.155 * (1.0 - sprint_blend) + 0.180 * sprint_blend
         swing_amp = (walk_swing * (1.0 - gait_activity) + run_swing * gait_activity)
         fore_aft = math.sin(arm_phase) * swing_amp * cfg.arm_swing_scale
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.018 * sign
@@ -889,21 +889,21 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # the elbow and carries the hand to the lower chest; jump flight
         # lifts both hands above the shoulders with a symmetric reach.
         rest_drop = 0.365
-        gait_drop = 0.235 * (1.0 - run_blend) + 0.155 * run_blend
+        gait_drop = 0.285 * (1.0 - run_blend) + 0.245 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
-        wrist_drop -= air_blend * (0.48 + 0.08 * jump_rise + 0.04 * jump_apex)
-        wrist_drop = clamp(wrist_drop, -0.34, 0.40)
-        lateral = sign * (0.095 + 0.018 * gait_activity + 0.025 * air_blend)
-        jump_reach = air_blend * (0.12 + 0.045 * jump_rise)
+        wrist_drop -= air_blend * (0.43 + 0.035 * jump_rise + 0.025 * jump_apex)
+        wrist_drop = clamp(wrist_drop, -0.19, 0.40)
+        lateral = sign * (0.075 + 0.006 * gait_activity + 0.010 * air_blend)
+        jump_reach = air_blend * (0.20 + 0.045 * jump_rise)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # Elbows fold down and slightly behind the upper arm, never flare
         # horizontally.  The pole is mirrored so left/right remain symmetric.
-        arm_bend = (-torso_fwd * 0.42 + torso_right * (sign * 0.20)
-                    + np.array([0.0, -0.78, 0.0]))
+        arm_bend = (-torso_fwd * 0.82 + torso_right * (sign * 0.045)
+                    + np.array([0.0, -0.22, 0.0]))
         if air_blend > 0.0:
-            arm_bend += np.array([0.0, 0.45 + 0.12 * jump_rise, 0.0]) - torso_fwd * 0.18
+            arm_bend += np.array([0.0, -0.10, 0.0]) - torso_fwd * 0.12
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
