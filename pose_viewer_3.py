@@ -735,8 +735,8 @@ def gait_subphase_curves(
     tuck_env = math.sin(math.pi * (u ** lift_exp))
     drive_env = smoothstep(0.15, 0.85, u)
     foot_fwd_norm = cubic_hermite(-0.5, 0.5, -1.05, -0.82, u)
-    heel_raise = (0.045 + 0.070 * run_blend + 0.085 * sprint_blend) * math.sin(math.pi * (u ** heel_exp))
-    knee_arc = (0.045 + 0.105 * run_blend + 0.135 * sprint_blend) * tuck_env
+    heel_raise = (0.045 + 0.070 * run_blend + 0.085 * sprint_blend) * profile.knee_lift_scale * math.sin(math.pi * (u ** heel_exp))
+    knee_arc = (0.045 + 0.105 * run_blend + 0.135 * sprint_blend) * profile.knee_lift_scale * tuck_env
     ankle_lift_m = 0.055 + heel_raise + knee_arc * 0.45
     swing_flex = clamp(tuck_env * (0.68 + 0.16 * run_blend + 0.14 * sprint_blend) + 0.10 * drive_env, 0.0, 1.0)
     toe_off = max(0.0, 1.0 - u * 2.2)
@@ -1123,7 +1123,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
-        fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * gait_activity
+        fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
         gait_drop = 0.49 * (1.0 - run_blend) + 0.40 * run_blend
