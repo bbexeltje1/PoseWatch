@@ -123,8 +123,14 @@ def main() -> None:
         assert min(wrist_to_hip[side]) > 0.16, f"arm {side}: wrist collides with same-side hip"
         assert min(elbow_to_hip[side]) > 0.14, f"arm {side}: elbow collides with same-side hip"
         assert min(wrist_shoulder_height[side]) > -0.30, f"arm {side}: wrist dropped below relaxed reach"
-        assert min(elbow_outward[side]) > -0.10, f"arm {side}: elbow folded into torso"
-        assert max(elbow_outward[side]) < 0.20, f"arm {side}: elbow flares sideways like a wing"
+        assert min(elbow_local_outward[side]) > 0.005, (
+            f"arm {side}: elbow crossed inward through the torso-side plane "
+            f"({min(elbow_local_outward[side]):.3f} m)"
+        )
+        assert max(elbow_local_outward[side]) < 0.22, (
+            f"arm {side}: elbow flares too far outward like a wing "
+            f"({max(elbow_local_outward[side]):.3f} m)"
+        )
     for side in range(2):
         print(
             f"ARM_DIAG side={side} wrist_hip_min={min(wrist_to_hip[side]):.3f}m "

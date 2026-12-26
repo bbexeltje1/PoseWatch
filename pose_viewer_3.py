@@ -1214,14 +1214,21 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # wing. Its sign changes smoothly with the hand's front/back stroke.
         arm_axis = safe_norm(wrist - shoulder, torso_fwd)
         sagittal_bend = safe_norm(np.cross(torso_right, arm_axis), torso_fwd)
+        # Keep the elbow outside the rib cage while preserving the front/back
+        # running bend. Project the body's outward direction off the arm axis
+        # so the IK pole remains perpendicular to the shoulder-wrist line.
+        outward_direction = torso_right * sign
+        outward_bend = outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis))
+        outward_bend = safe_norm(outward_bend, outward_direction)
         bend_fraction = math.tanh(fore_aft / 0.12)
         arm_bend = (
-            -sagittal_bend * bend_fraction
-            + torso_fwd * (0.24 * (1.0 - bend_fraction * bend_fraction))
+            -sagittal_bend * (0.72 * bend_fraction)
+            + outward_bend * 0.42
+            + torso_fwd * (0.16 * (1.0 - bend_fraction * bend_fraction))
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * (0.18 * air_blend)
-        arm_bend = safe_norm(arm_bend, sagittal_bend)
+        arm_bend = safe_norm(arm_bend, outward_bend)
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
