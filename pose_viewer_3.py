@@ -1165,14 +1165,14 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # Natural arm carriage: relaxed hands near the upper thigh at rest;
         # fore/aft swing grows with speed while the elbow remains flexed.
         walk_swing = 0.15
-        run_swing = 0.34 * (1.0 - sprint_blend) + 0.37 * sprint_blend
+        run_swing = 0.38 * (1.0 - sprint_blend) + 0.41 * sprint_blend
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
         fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
-        gait_drop = 0.37 * (1.0 - run_blend) + 0.32 * run_blend
+        gait_drop = 0.28 * (1.0 - run_blend) + 0.24 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward. Avoid the
         # previous extreme overhead lift which folded the forearms behind the head.
@@ -1186,7 +1186,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         # The elbow hinge bends slightly out from the ribs and forward. Mirroring
         # the pole vector gives both arms the same anatomical bend, not airplane wings.
         bend_sign = 1.0 if fore_aft >= 0.0 else -1.0
-        arm_bend = -torso_fwd * (bend_sign * 0.80) + torso_right * (sign * 0.10) + np.array([0.0, -0.055, 0.0])
+        arm_bend = -torso_fwd * (bend_sign * 0.88) + torso_right * (sign * 0.07) + np.array([0.0, -0.045, 0.0])
         if air_blend > 0.0:
             arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
