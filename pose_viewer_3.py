@@ -1172,7 +1172,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
-        gait_drop = 0.22 * (1.0 - run_blend) + 0.18 * run_blend
+        gait_drop = 0.15 * (1.0 - run_blend) + 0.13 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # During a jump the hands reach forward and moderately upward. Avoid the
         # previous extreme overhead lift which folded the forearms behind the head.
@@ -1185,8 +1185,14 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # The elbow hinge bends slightly out from the ribs and forward. Mirroring
         # the pole vector gives both arms the same anatomical bend, not airplane wings.
-        bend_sign = 1.0 if fore_aft >= 0.0 else -1.0
-        arm_bend = -torso_fwd * (bend_sign * 0.88) + torso_right * (sign * 0.07) + np.array([0.0, -0.045, 0.0])
+        # Keep the elbow hinge direction consistent through both halves of
+        # the stride. Flipping the pole with fore/aft swing made one elbow
+        # collapse and the opposite forearm flare into a straight orange bar.
+        arm_bend = (
+            -torso_fwd * 0.62
+            + torso_right * (sign * 0.15)
+            + np.array([0.0, 0.12, 0.0])
+        )
         if air_blend > 0.0:
             arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
