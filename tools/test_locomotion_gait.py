@@ -72,8 +72,8 @@ def main() -> None:
         for side in range(2):
             ankle_heights[side].append(float(data["ankles"][side][1]))
             knee_forward[side].append(float(data["knees"][side][2]))
-            ankle_forward[side].append(float(data["ankles"][side][2]))
-            arm_swing[side].append(float(data["wrists"][side][2]))
+            ankle_forward[side].append(float(data["ankles"][side][2] - data["pelvis"][2]))
+            arm_swing[side].append(float(data["wrists"][side][2] - data["pelvis"][2]))
             wrist_lift[side].append(float(data["wrists"][side][1] - data["pelvis"][1]))
             wrist_shoulder_height[side].append(float(data["wrists"][side][1] - data["shoulders"][side][1]))
             sign = -1.0 if side == 0 else 1.0
@@ -87,7 +87,7 @@ def main() -> None:
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(ankle_forward[side]) - min(ankle_forward[side]) > 0.35, f"leg {side}: insufficient fore-aft stride"
-        assert max(arm_swing[side]) - min(arm_swing[side]) > 0.08, f"arm {side}: insufficient counter-swing"
+        assert max(arm_swing[side]) - min(arm_swing[side]) > 0.30, f"arm {side}: insufficient counter-swing"
         assert min(wrist_lift[side]) > -0.02, f"arm {side}: wrist collapsed below upper-thigh height"
         assert min(wrist_shoulder_height[side]) > -0.42, f"arm {side}: wrist dropped below relaxed reach"
         assert min(elbow_outward[side]) > 0.015, f"arm {side}: elbow folded into torso"
