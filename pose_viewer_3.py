@@ -1254,7 +1254,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         outward_perpendicular_length = float(np.linalg.norm(outward_perpendicular))
         if elbow_height > 1e-6 and outward_perpendicular_length > 1e-6:
             outward_perpendicular /= outward_perpendicular_length
-            desired_elbow_outward = 0.075 + 0.075 * gait_activity
+            desired_elbow_outward = 0.075 + 0.080 * gait_activity
             required_pole_outward = (
                 desired_elbow_outward - elbow_along * axis_outward
             ) / (elbow_height * outward_perpendicular_length)
