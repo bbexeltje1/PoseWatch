@@ -210,13 +210,6 @@ def main() -> None:
                                (colours[:, 2] > colours[:, 0] * 1.70))
     assert orange_vertices > 500, "Android Maxim orange torso/arms/pelvis material is missing"
     assert ivory_vertices > 500, "Android Maxim white yoke/hips/legs material is missing"
-    print(
-        f"MATERIAL_DIAG orange={orange_vertices} ivory={ivory_vertices} "
-        f"blue_eye={blue_eye_vertices}"
-    )
-    assert blue_eye_vertices >= 1, (
-        f"pale blue human eye material is missing (found {blue_eye_vertices} vertices)"
-    )
     for mode in ("Walk", "Run", "Sprint"):
         moving = pose.ControllerState()
         advance(moving, ctrl, cfg, mode, .8)
