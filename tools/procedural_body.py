@@ -20,7 +20,7 @@ def _frame(a,b):
     z=np.cross(x,y); z/=max(np.linalg.norm(z),1e-9)
     return np.column_stack((x,y,z))
 
-def _loft(v,f,points,radii,n=20):
+def _loft(v,f,points,radii,n=20,cap_start=True,cap_end=True):
     p=np.asarray(points,float); rings=[]
     for i,c in enumerate(p):
         t=p[min(i+1,len(p)-1)]-p[max(0,i-1)]; t/=max(np.linalg.norm(t),1e-9)
@@ -63,14 +63,18 @@ def build_humanoid(p):
     for s in range(2):
         sh,el,wr,hand=[np.asarray(p[k][s],float) for k in ("shoulders","elbows","wrists","hand_tips")]
         hip,kn,an,toe=[np.asarray(p[k][s],float) for k in ("hips","knees","ankles","toes")]
-        def tube(a,b,r0,r1,bulge=1.):
-            d=b-a; pts=[a,a+d*.18,a+d*.5,a+d*.82,b]
-            rs=[(r0*.9,r0*.88),(r0*bulge,r0*.92),(r0*.88,r0*.84),(r1*1.08,r1),(r1*.82,r1*.82)]
-            _loft(v,f,pts,rs,20)
-        tube(sh,el,.082,.061,1.08); tube(el,wr,.06,.047); tube(wr,hand,.05,.043)
-        tube(hip,kn,.124,.082,1.08); tube(kn,an,.084,.06)
-        mid=(an+toe)*.5; mid[1]=min(an[1],toe[1])-.015
-        _loft(v,f,[an,mid,toe],[(.06,.07),(.075,.125),(.055,.105)],20)
+        # One continuous tube per arm, with the shoulder socket buried into the
+        # ribcage and no elbow/wrist caps or intersecting segment boundaries.
+        inward=sh.copy(); inward[0] += (-1 if s==0 else 1)*.115
+        arm_pts=[inward,sh,(sh+el)*.5,el,(el+wr)*.5,wr,(wr+hand)*.5,hand]
+        arm_rs=[(.065,.065),(.083,.078),(.078,.073),(.062,.060),(.055,.053),(.049,.047),(.048,.046),(.040,.040)]
+        _loft(v,f,arm_pts,arm_rs,24,cap_start=False,cap_end=True)
+        # One continuous hip-to-toe surface. The upper end is extended into the
+        # pelvis; knee and ankle are profile transitions, not separate capped parts.
+        inner=hip.copy(); inner[0] += (-1 if s==0 else 1)*.075; inner[1]+=.035
+        leg_pts=[inner,hip,(hip+kn)*.5,kn,(kn+an)*.5,an,(an+toe)*.5,toe]
+        leg_rs=[(.085,.085),(.125,.118),(.116,.108),(.084,.082),(.075,.073),(.060,.060),(.074,.115),(.055,.105)]
+        _loft(v,f,leg_pts,leg_rs,24,cap_start=False,cap_end=True)
     v=np.asarray(v,float); f=np.asarray(f,np.int32); bones=_bones(p)
     names=tuple(x[0] for x in bones); bind=[]
     for _,a,b,_ in bones:
@@ -96,7 +100,19 @@ def _normals(v,f):
 def skin_humanoid(mesh,p):
     current={x[0]:(x[1],x[2]) for x in _bones(p)}; mats=[]
     for name,bind in zip(mesh.bone_names,mesh.bind_matrices):
-        a,b=current[name]; cur=np.eye(4); cur[:3,:3]=_frame(a,b); cur[:3,3]=a
+        a,b=current[name]
+        # Minimal-rotation swing from bind bone axis to animated bone axis.
+        # This preserves each bone's bind twist and prevents sudden frame flips.
+        old_axis=bind[:3,1]
+        new_axis=np.asarray(b,float)-np.asarray(a,float); new_axis/=max(np.linalg.norm(new_axis),1e-9)
+        cross=np.cross(old_axis,new_axis); sn=np.linalg.norm(cross); cs=float(np.clip(old_axis@new_axis,-1.,1.))
+        if sn<1e-8:
+            rot=np.eye(3) if cs>0 else _frame(a,b)@bind[:3,:3].T
+        else:
+            k=cross/sn
+            K=np.array([[0.,-k[2],k[1]],[k[2],0.,-k[0]],[-k[1],k[0],0.]])
+            rot=np.eye(3)+K*sn+(K@K)*(1.-cs)
+        cur=np.eye(4); cur[:3,:3]=rot@bind[:3,:3]; cur[:3,3]=a
         mats.append(cur@np.linalg.inv(bind))
     hp=np.column_stack((mesh.bind_vertices,np.ones(len(mesh.bind_vertices))))
     out=np.zeros((len(hp),3),float)
