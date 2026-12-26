@@ -904,9 +904,9 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # The elbow hinge bends slightly out from the ribs and forward. Mirroring
         # the pole vector gives both arms the same anatomical bend, not airplane wings.
-        arm_bend = torso_right * (sign * 0.72) + torso_fwd * 0.24 + np.array([0.0, -0.06, 0.0])
+        arm_bend = -torso_fwd * 0.62 + torso_right * (sign * 0.22) + np.array([0.0, -0.08, 0.0])
         if air_blend > 0.0:
-            arm_bend += torso_fwd * 0.18 + np.array([0.0, 0.04, 0.0])
+            arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
