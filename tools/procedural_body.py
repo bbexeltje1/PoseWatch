@@ -36,7 +36,10 @@ def _loft(v,f,points,radii,n=20,cap_start=True,cap_end=True):
         a,b=rings[k],rings[k+1]
         for j in range(n):
             q=(j+1)%n; f.extend(((a[j],a[q],b[q]),(a[j],b[q],b[j])))
-    for ring,c,rev in ((rings[0],p[0],True),(rings[-1],p[-1],False)):
+    caps=[]
+    if cap_start: caps.append((rings[0],p[0],True))
+    if cap_end: caps.append((rings[-1],p[-1],False))
+    for ring,c,rev in caps:
         ci=len(v); v.append(c.copy())
         for j in range(n):
             q=(j+1)%n; f.append((ci,ring[q],ring[j]) if rev else (ci,ring[j],ring[q]))
