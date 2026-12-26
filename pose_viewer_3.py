@@ -1190,30 +1190,24 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         lateral = sign * (0.030 + 0.008 * gait_activity + 0.004 * air_blend)
         req_wrist = (shoulder + torso_fwd * (fore_aft + jump_reach)
                      + torso_right * lateral + np.array([0.0, -wrist_drop, 0.0]))
-        # Keep a small fore/aft reach even as the arm passes vertical. Without
-        # this lower bound, the wrist collapses almost onto the shoulder at the
-        # side-swing midpoint, folding the elbow tightly and visually tucking
-        # the hand back into the waist. The reach direction follows the stride
-        # phase, so the two arms stay counter-phased and alternate front/back.
+        # Preserve the wrist target's actual swing direction, but keep its
+        # radius from the shoulder long enough for a relaxed, visibly bent
+        # elbow. The previous phase-sign fallback snapped the wrist sideways
+        # at the middle of the stride and made the upper arm flare outward.
         min_run_reach = 0.36 * gait_activity * (1.0 - air_blend)
         wrist_offset = req_wrist - shoulder
-        if float(np.linalg.norm(wrist_offset)) < min_run_reach:
-            reach_sign = 1.0 if math.sin(arm_phase) >= 0.0 else -1.0
-            preferred_reach = (
-                torso_fwd * reach_sign
-                + torso_right * (sign * 0.10)
-                + np.array([0.0, -0.42, 0.0])
-            )
-            req_wrist = shoulder + safe_norm(preferred_reach, torso_fwd) * min_run_reach
+        wrist_length = float(np.linalg.norm(wrist_offset))
+        if wrist_length < min_run_reach:
+            wrist_direction = safe_norm(wrist_offset, torso_fwd)
+            req_wrist = shoulder + wrist_direction * min_run_reach
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
-        # Keep the elbows flexed in the plane of the stride. As the wrist moves
-        # from front to back, the elbow hinge changes sides smoothly rather than
-        # dragging both hands toward the pelvis.
-        bend_sign = 1.0 if fore_aft >= 0.0 else -1.0
+        # Keep a stable rearward elbow pole for the whole stride. The prior
+        # bend_sign reversed the hinge every time the wrist crossed the body,
+        # causing elbows to kick sideways and sweep into the hip silhouette.
         arm_bend = (
-            -torso_fwd * (bend_sign * 0.68)
-            + torso_right * (sign * 0.095)
-            + np.array([0.0, 0.025, 0.0])
+            -torso_fwd * 0.78
+            + torso_right * (sign * 0.045)
+            + np.array([0.0, 0.055, 0.0])
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * 0.20 + np.array([0.0, 0.04, 0.0])
