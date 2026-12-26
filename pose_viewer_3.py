@@ -125,6 +125,8 @@ except Exception:  # pragma: no cover
     scrolledtext = None
 
 VIEWER_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(VIEWER_DIR / "tools"))
+from procedural_body import build_humanoid, skin_humanoid  # noqa: E402
 
 EMBEDDED_CPP_DEFAULT = r"""
 // Paste CharacterController.cpp, CharacterPose.cpp, or CharacterProceduralMesh.cpp here.
@@ -1416,16 +1418,10 @@ def main() -> None:
     gluQuadricDrawStyle(quadric, GLU_FILL)
     gluQuadricNormals(quadric, GLU_SMOOTH)
 
-    parts = build_part_templates()
-    bindings = [
-        ("Pelvis", "Pelvis"), ("Torso", "Torso"), ("Neck", "Neck"), ("Head", "Head"),
-        ("UpperArm", "LeftUpperArm"), ("Forearm", "LeftForearm"),
-        ("UpperArm", "RightUpperArm"), ("Forearm", "RightForearm"),
-        ("Thigh", "LeftThigh"), ("Shin", "LeftShin"), ("Foot", "LeftFoot"),
-        ("Thigh", "RightThigh"), ("Shin", "RightShin"), ("Foot", "RightFoot"),
-    ]
-
     state = ControllerState()
+    bind_pose = build_pose(state, ctrl_cfg, pose_cfg)
+    character_mesh = build_humanoid(bind_pose)
+
     modes = ("Idle", "Walk", "Run", "Sprint")
     mode_idx = 1
     playing = True
@@ -1584,10 +1580,23 @@ def main() -> None:
             jump_queued = False
 
         pose = build_pose(state, ctrl_cfg, pose_cfg)
-        mats = build_bone_transforms(pose, state.facing_yaw, pose_cfg.forearm_radius_z)
         if pose_cfg.flip_arms:
-            for k in ("UpperArm", "Forearm"):
-                mats[f"Left{k}"], mats[f"Right{k}"] = mats[f"Right{k}"], mats[f"Left{k}"]
+            for key in ("clavicles", "shoulders", "elbows", "wrists", "hand_tips"):
+                if key in pose and isinstance(pose[key], list):
+                    pose[key] = list(reversed(pose[key]))
+
+        # The interactive viewer and offline GIF captures share the same
+        # procedural mesh, named rig, weights and material data.
+        def to_root_local(value):
+            if isinstance(value, np.ndarray) and value.shape == (3,):
+                return value.astype(np.float64) - state.position
+            if isinstance(value, list):
+                return [to_root_local(item) for item in value]
+            return value
+
+        local_pose = {key: to_root_local(value) for key, value in pose.items()}
+        skinned_vertices, skinned_normals = skin_humanoid(character_mesh, local_pose)
+        skinned_vertices = skinned_vertices + state.position.astype(np.float32)
 
         glViewport(0, 0, win_w, win_h)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
@@ -1615,19 +1624,16 @@ def main() -> None:
 
         if show_mesh:
             glPolygonMode(GL_FRONT_AND_BACK, GL_LINE if show_wire else GL_FILL)
-            for part_name, bone_name in bindings:
-                tris, col = parts[part_name]
-                glColor3f(col[0], col[1], col[2])
-                glPushMatrix()
-                glMultMatrixf(mats[bone_name].T.flatten())
-                glBegin(GL_TRIANGLES)
-                for a, b, c, n in tris:
-                    glNormal3f(float(n[0]), float(n[1]), float(n[2]))
-                    glVertex3f(float(a[0]), float(a[1]), float(a[2]))
-                    glVertex3f(float(b[0]), float(b[1]), float(b[2]))
-                    glVertex3f(float(c[0]), float(c[1]), float(c[2]))
-                glEnd()
-                glPopMatrix()
+            glBegin(GL_TRIANGLES)
+            for face in character_mesh.faces:
+                for vertex_index in face:
+                    colour = character_mesh.bind_colors[vertex_index]
+                    normal = skinned_normals[vertex_index]
+                    vertex = skinned_vertices[vertex_index]
+                    glColor3f(float(colour[0]), float(colour[1]), float(colour[2]))
+                    glNormal3f(float(normal[0]), float(normal[1]), float(normal[2]))
+                    glVertex3f(float(vertex[0]), float(vertex[1]), float(vertex[2]))
+            glEnd()
             glPolygonMode(GL_FRONT_AND_BACK, GL_FILL)
 
         if show_skel:
