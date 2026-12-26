@@ -74,17 +74,12 @@ HALF_VECTOR /= max(float(np.linalg.norm(HALF_VECTOR)), 1e-9)
 
 
 def make_background():
-    image = Image.new("RGB", (WIDTH, HEIGHT))
-    pixels = image.load()
-    for y in range(HEIGHT):
-        t = y / max(HEIGHT - 1, 1)
-        color = tuple(
-            int(BG_TOP[c] * (1.0 - t) + BG_BOTTOM[c] * t)
-            for c in range(3)
-        )
-        for x in range(WIDTH):
-            pixels[x, y] = color
-    return image
+    rows = np.linspace(0.0, 1.0, HEIGHT, dtype=np.float32)[:, None, None]
+    top = np.asarray(BG_TOP, dtype=np.float32)[None, None, :]
+    bottom = np.asarray(BG_BOTTOM, dtype=np.float32)[None, None, :]
+    row_colors = (top * (1.0 - rows) + bottom * rows).astype(np.uint8)
+    pixels = np.repeat(row_colors, WIDTH, axis=1)
+    return Image.fromarray(pixels, mode="RGB")
 
 
 def shade(base_rgb, normal):
@@ -139,7 +134,8 @@ def render_character(draw, state, pose_data, mesh):
     # body and makes the silhouette read as one solid, continuous surface.
     visible = facing > -0.01
     visible &= np.all(depths[faces] > 0.05, axis=1)
-    visible_faces = faces[visible]
+    visible_indices = np.flatnonzero(visible)
+    visible_faces = faces[visible_indices]
 
     triangle_order = np.argsort(depths[visible_faces].mean(axis=1))[::-1]
     vertex_colors = mesh.bind_colors
@@ -155,7 +151,7 @@ def render_character(draw, state, pose_data, mesh):
             or points[:, 1].min() > HEIGHT + 4
         ):
             continue
-        normal = face_normals[np.flatnonzero(visible)[order_index]]
+        normal = face_normals[visible_indices[order_index]]
         material = vertex_colors[face].mean(axis=0)
         base = tuple(int(max(0.0, min(1.0, float(v))) * 255) for v in material)
         color = shade(base, normal)
