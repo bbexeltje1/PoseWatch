@@ -877,13 +877,28 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist_reach = math.sqrt(
             max(upper_arm * upper_arm + lower_arm * lower_arm + 2.0 * upper_arm * lower_arm * math.cos(elbow_flex), 1e-6)
         )
-        arc_out = abs(norm_travel) * 0.032 * gait_activity + air_blend * 0.075
-        lat_reach = sign * (0.052 + arc_out)
-        arc_up = max(0.0, arm_swing) * 0.18 + air_blend * 0.05 + jump_rise * 0.10
-        vert_arm = max(0.08, math.sqrt(max(wrist_reach * wrist_reach - arm_swing * arm_swing - lat_reach * lat_reach, 1e-5)) - arc_up)
-        req_wrist = shoulder + torso_fwd * arm_swing + torso_right * lat_reach + np.array([0.0, -vert_arm + air_blend * (0.22 + 0.08 * jump_rise), 0.0])
+        # Keep the hands in the runner's chest/ribcage zone. The old
+        # reach-length calculation drove the wrists down beside the pelvis,
+        # making the arms look glued to the hips in run and jump poses.
+        arm_activity = max(gait_activity, air_blend)
+        lat_reach = sign * (0.105 + 0.025 * arm_activity)
+        wrist_drop = (
+            0.255 * (1.0 - gait_activity)
+            + 0.185 * gait_activity
+            - air_blend * (0.105 + 0.065 * jump_rise + 0.045 * jump_apex)
+        )
+        wrist_drop = clamp(wrist_drop, 0.045, 0.285)
+        pump = arm_swing * (1.0 + 0.10 * run_blend + 0.16 * sprint_blend)
+        req_wrist = (
+            shoulder
+            + torso_fwd * pump
+            + torso_right * lat_reach
+            + np.array([0.0, -wrist_drop, 0.0])
+        )
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
-        arm_bend = torso_right * (sign * 0.24) - torso_fwd * 0.88 + np.array([0.0, -0.22, 0.0])
+        # Keep the elbow visibly outside the ribcage while bending it back
+        # against the hand's forward/back pump direction.
+        arm_bend = torso_right * (sign * 0.78) - torso_fwd * 0.58 + np.array([0.0, -0.10, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
