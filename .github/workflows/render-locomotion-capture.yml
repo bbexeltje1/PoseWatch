@@ -55,8 +55,17 @@ jobs:
             echo "Captures are already up to date."
           else
             git commit -m "Refresh locomotion captures and visual review sheet"
-            git pull --rebase origin feature/football-locomotion
-            git push origin HEAD:feature/football-locomotion
+            for attempt in 1 2 3 4 5; do
+              git pull --rebase origin feature/football-locomotion
+              if git push origin HEAD:feature/football-locomotion; then
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "Could not publish captures after five synchronized attempts."
+                exit 1
+              fi
+              sleep 2
+            done
           fi
       - name: Upload visual review images
         uses: actions/upload-artifact@v4
