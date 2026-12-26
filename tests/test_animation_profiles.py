@@ -204,8 +204,8 @@ class AnimationProfileTests(unittest.TestCase):
             leg_forbidden = [i for i, name in enumerate(names) if name not in leg_allowed]
             self.assertGreater(int(np.count_nonzero(arm_mask)), 0)
             self.assertGreater(int(np.count_nonzero(leg_mask)), 0)
-            self.assertLess(float(mesh.weights[np.ix_(arm_mask, arm_forbidden)].max()), 1e-6)
-            self.assertLess(float(mesh.weights[np.ix_(leg_mask, leg_forbidden)].max()), 1e-6)
+            self.assertLess(float(mesh.weights[arm_mask][:, arm_forbidden].max()), 1e-6)
+            self.assertLess(float(mesh.weights[leg_mask][:, leg_forbidden].max()), 1e-6)
 
         skinned, normals = viewer.skin_humanoid(mesh, pose)
         self.assertTrue(np.all(np.isfinite(skinned)))
