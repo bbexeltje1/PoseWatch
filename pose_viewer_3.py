@@ -860,10 +860,13 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         f_rot = rot_axis_angle(np.array([0.0, 1.0, 0.0]), -yaw) @ rot_axis_angle(np.array([1.0, 0.0, 0.0]), foot_pitch[-1])
         toes.append(ankle + f_rot @ np.array([0.0, -0.068, -0.242], dtype=np.float64))
 
-        norm_travel = clamp(foot_fwd / max(stride * stance * 0.5, 1e-5), -1.0, 1.0)
+        # Drive the arms from the shared gait phase, exactly opposite the
+        # ipsilateral leg. Foot-placement clamps are deliberately not reused:
+        # they were shrinking one arm's swing and making the cycle look uneven.
         arm_dir = 1.0 if getattr(cfg, "arm_swing_invert", True) else -1.0
+        arm_phase = phase_angle + (math.pi if side == 1 else 0.0)
         arm_swing = (
-            arm_dir * norm_travel * arm_amp * gait_activity
+            arm_dir * math.sin(arm_phase) * arm_amp * gait_activity
             - clamp(state.turn_rate, -2.2, 2.2) * 0.025 * sign * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
             - state.strafe_input * 0.035 * sign
         )
@@ -884,10 +887,12 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         lat_reach = sign * (0.105 + 0.025 * arm_activity)
         wrist_drop = (
             0.255 * (1.0 - gait_activity)
-            + 0.185 * gait_activity
-            - air_blend * (0.105 + 0.065 * jump_rise + 0.045 * jump_apex)
+            + (0.085 * (1.0 - sprint_blend) + 0.065 * sprint_blend) * gait_activity
+            - air_blend * (0.205 + 0.075 * jump_rise + 0.055 * jump_apex)
         )
-        wrist_drop = clamp(wrist_drop, 0.045, 0.285)
+        # Negative values deliberately lift the hands above shoulder level
+        # during flight; don't clamp the jump pose back down to the waist.
+        wrist_drop = clamp(wrist_drop, -0.085, 0.285)
         pump = arm_swing * (1.0 + 0.10 * run_blend + 0.16 * sprint_blend)
         req_wrist = (
             shoulder
@@ -898,7 +903,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
         # Keep the elbow visibly outside the ribcage while bending it back
         # against the hand's forward/back pump direction.
-        arm_bend = torso_right * (sign * 0.78) - torso_fwd * 0.58 + np.array([0.0, -0.10, 0.0])
+        arm_bend = torso_right * (sign * 0.58) - torso_fwd * 0.72 + np.array([0.0, -0.06, 0.0])
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
