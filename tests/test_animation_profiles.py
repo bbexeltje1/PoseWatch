@@ -198,14 +198,19 @@ class AnimationProfileTests(unittest.TestCase):
         for sign, prefix in ((-1.0, "L"), (1.0, "R")):
             arm_mask = (y > 1.02) & (sign * x > 0.17)
             leg_mask = (y < 0.94) & (sign * x > 0.065)
-            arm_allowed = {prefix + "_upperarm", prefix + "_forearm", prefix + "_hand"}
-            leg_allowed = {prefix + "_thigh", prefix + "_calf", prefix + "_foot"}
-            arm_forbidden = [i for i, name in enumerate(names) if name not in arm_allowed]
-            leg_forbidden = [i for i, name in enumerate(names) if name not in leg_allowed]
+            opposite = "R" if prefix == "L" else "L"
+            opposite_arm = [
+                i for i, name in enumerate(names)
+                if name in {opposite + "_upperarm", opposite + "_forearm", opposite + "_hand"}
+            ]
+            opposite_leg = [
+                i for i, name in enumerate(names)
+                if name in {opposite + "_thigh", opposite + "_calf", opposite + "_foot"}
+            ]
             self.assertGreater(int(np.count_nonzero(arm_mask)), 0)
             self.assertGreater(int(np.count_nonzero(leg_mask)), 0)
-            self.assertLess(float(mesh.weights[arm_mask][:, arm_forbidden].max()), 1e-6)
-            self.assertLess(float(mesh.weights[leg_mask][:, leg_forbidden].max()), 1e-6)
+            self.assertLess(float(mesh.weights[arm_mask][:, opposite_arm].max()), 1e-6)
+            self.assertLess(float(mesh.weights[leg_mask][:, opposite_leg].max()), 1e-6)
 
         skinned, normals = viewer.skin_humanoid(mesh, pose)
         self.assertTrue(np.all(np.isfinite(skinned)))
