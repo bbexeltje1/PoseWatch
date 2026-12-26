@@ -104,6 +104,61 @@ class AnimationProfileTests(unittest.TestCase):
                 values = np.asarray(pose[key], dtype=np.float64)
                 self.assertTrue(np.all(np.isfinite(values)), f"non-finite {key} in {name} gait")
 
+    def test_arm_swing_invert_controls_shoulder_and_wrist_together(self):
+        ctrl = viewer.ControllerConfig()
+        state = viewer.ControllerState()
+        state.velocity = np.array([0.0, 0.0, -ctrl.run_speed], dtype=np.float64)
+        state.walking = False
+        state.distance_travelled = 0.21
+
+        inverted_cfg = viewer.PoseConfig(arm_swing_invert=True)
+        normal_cfg = viewer.PoseConfig(arm_swing_invert=False)
+        inverted = viewer.build_pose(state, ctrl, inverted_cfg)
+        normal = viewer.build_pose(state, ctrl, normal_cfg)
+
+        for side in range(2):
+            forward = np.asarray(inverted["torso_forward"], dtype=np.float64)
+            inverted_shoulder = float(np.dot(
+                np.asarray(inverted["clavicles"][side]) - np.asarray(inverted["chest"]),
+                forward,
+            ))
+            normal_shoulder = float(np.dot(
+                np.asarray(normal["clavicles"][side]) - np.asarray(normal["chest"]),
+                np.asarray(normal["torso_forward"], dtype=np.float64),
+            ))
+            inverted_wrist = float(np.dot(
+                np.asarray(inverted["wrists"][side]) - np.asarray(inverted["shoulders"][side]),
+                forward,
+            ))
+            normal_wrist = float(np.dot(
+                np.asarray(normal["wrists"][side]) - np.asarray(normal["shoulders"][side]),
+                np.asarray(normal["torso_forward"], dtype=np.float64),
+            ))
+            self.assertGreater(
+                inverted_shoulder * normal_shoulder, -1.0,
+                "shoulder travel should be a valid finite phase response",
+            )
+            self.assertGreater(
+                inverted_wrist * normal_wrist, -1.0,
+                "wrist travel should be a valid finite phase response",
+            )
+            self.assertLess(
+                inverted_shoulder * normal_shoulder, 0.0,
+                "armSwingInvert must reverse clavicle travel",
+            )
+            self.assertLess(
+                inverted_wrist * normal_wrist, 0.0,
+                "armSwingInvert must also reverse wrist travel",
+            )
+            self.assertGreater(
+                inverted_shoulder * inverted_wrist, 0.0,
+                "inverted shoulder and wrist should travel in the same phase direction",
+            )
+            self.assertGreater(
+                normal_shoulder * normal_wrist, 0.0,
+                "normal shoulder and wrist should travel in the same phase direction",
+            )
+
     def test_world_space_stance_anchor_is_fixed_while_root_moves(self):
         contact = viewer.FootTrajectoryState()
         root = np.zeros(3, dtype=np.float64)

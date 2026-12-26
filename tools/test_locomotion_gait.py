@@ -68,6 +68,7 @@ def main() -> None:
     elbow_to_hip = [[], []]
     elbow_local_outward = [[], []]
     arm_forward_local, leg_forward_local = [[], []], [[], []]
+    elbow_pole_alignment = [[], []]
     wrist_forward_projection = [[], []]
     max_abs_foot_pitch = max_abs_torso_lean = 0.0
     run_samples = advance(state, ctrl, cfg, "Run", 4.0)
@@ -101,6 +102,11 @@ def main() -> None:
             elbow_delta = np.asarray(data["elbows"][side]) - np.asarray(data["shoulders"][side])
             elbow_local_outward[side].append(float(np.dot(elbow_delta, local_right) * sign))
             wrist_delta = np.asarray(data["wrists"][side]) - np.asarray(data["shoulders"][side])
+            arm_axis = pose.safe_norm(wrist_delta, local_forward)
+            elbow_perp = elbow_delta - arm_axis * float(np.dot(elbow_delta, arm_axis))
+            sagittal_pole = pose.safe_norm(np.cross(local_right, arm_axis), local_forward)
+            actual_elbow_pole = pose.safe_norm(elbow_perp, -sagittal_pole)
+            elbow_pole_alignment[side].append(float(np.dot(actual_elbow_pole, -sagittal_pole)))
             ankle_delta = np.asarray(data["ankles"][side]) - np.asarray(data["hips"][side])
             arm_forward_local[side].append(float(np.dot(wrist_delta, local_forward)))
             leg_forward_local[side].append(float(np.dot(ankle_delta, local_forward)))
@@ -113,6 +119,7 @@ def main() -> None:
         phase_corr = float(np.corrcoef(arm_forward_local[side], leg_forward_local[side])[0, 1])
         print(
             f"ARM_PHASE side={side} hand_vs_same_leg_corr={phase_corr:.3f} "
+            f"elbow_pole_alignment_min={min(elbow_pole_alignment[side]):.3f} "
             f"hand_forward_range={min(arm_forward_local[side]):.3f}..{max(arm_forward_local[side]):.3f}m "
             f"foot_forward_range={min(leg_forward_local[side]):.3f}..{max(leg_forward_local[side]):.3f}m"
         )
@@ -126,6 +133,11 @@ def main() -> None:
         )
 
     for side in range(2):
+        phase_corr = float(np.corrcoef(arm_forward_local[side], leg_forward_local[side])[0, 1])
+        assert phase_corr < -0.35, (
+            f"arm {side}: wrist is not counter-swinging against the same-side leg "
+            f"(correlation {phase_corr:.3f})"
+        )
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(ankle_forward[side]) - min(ankle_forward[side]) > 0.35, f"leg {side}: insufficient fore-aft stride"
@@ -142,6 +154,10 @@ def main() -> None:
         assert max(elbow_local_outward[side]) < 0.22, (
             f"arm {side}: elbow flares too far outward like a wing "
             f"({max(elbow_local_outward[side]):.3f} m)"
+        )
+        assert min(elbow_pole_alignment[side]) > 0.10, (
+            f"arm {side}: elbow flexion pole reversed during the stride "
+            f"({min(elbow_pole_alignment[side]):.3f})"
         )
     for side in range(2):
         print(

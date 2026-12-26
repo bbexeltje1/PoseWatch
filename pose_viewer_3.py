@@ -1172,7 +1172,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         swing_amp = walk_swing * (1.0 - gait_activity) + run_swing * gait_activity
         # Foot placement is cosine-like over the cycle; arm swing must be
         # opposite the same-side leg, so use the inverse cosine phase.
-        fore_aft = -math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
+        fore_aft = -arm_dir * math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
         gait_drop = 0.17 * (1.0 - run_blend) + 0.15 * run_blend
@@ -1208,31 +1208,24 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             wrist_direction = safe_norm(wrist_offset, torso_fwd)
             req_wrist = shoulder + wrist_direction * min_run_reach
         wrist = fit_two_bone_target(shoulder, req_wrist, upper_arm, lower_arm)
-        # Build the elbow pole directly in the sagittal running plane. The
-        # cross product is perpendicular to the shoulder-wrist axis by
-        # construction, so the IK solver cannot turn the bend into a lateral
-        # wing. Its sign changes smoothly with the hand's front/back stroke.
+        # Keep the elbow flexion on one anatomical hinge side for the whole
+        # stride. The previous pole reversed sign whenever the wrist crossed
+        # the torso, making the forearm rotate around the elbow in the opposite
+        # direction every half-cycle. Project a stable rear/down pole into the
+        # plane perpendicular to the upper-arm axis, with a small outward bias.
         arm_axis = safe_norm(wrist - shoulder, torso_fwd)
         sagittal_bend = safe_norm(np.cross(torso_right, arm_axis), torso_fwd)
-        # Keep the elbow outside the rib cage while preserving the front/back
-        # running bend. Project the body's outward direction off the arm axis
-        # so the IK pole remains perpendicular to the shoulder-wrist line.
         outward_direction = torso_right * sign
         outward_bend = outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis))
         outward_bend = safe_norm(outward_bend, outward_direction)
-        bend_fraction = math.tanh(fore_aft / 0.12)
-        # Keep a meaningful sagittal hinge even at the exact middle of the
-        # stride. Without this floor the front/back pole vanishes there and
-        # the small outward term dominates, flaring the elbow away from the ribs.
-        sagittal_strength = 0.72 * abs(bend_fraction) + 0.34 * (1.0 - abs(bend_fraction))
-        sagittal_sign = -1.0 if bend_fraction >= 0.0 else 1.0
         arm_bend = (
-            sagittal_bend * (sagittal_sign * sagittal_strength)
-            + outward_bend * 0.12
+            -sagittal_bend * 0.62
+            + outward_bend * 0.14
+            + np.array([0.0, 0.10, 0.0])
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * (0.18 * air_blend)
-        arm_bend = safe_norm(arm_bend, outward_bend)
+        arm_bend = safe_norm(arm_bend, -sagittal_bend)
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
