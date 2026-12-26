@@ -114,9 +114,9 @@ jobs:
             captures/running-cycle-fast-preview.gif
             captures/running-cycle-fast-preview.png
             captures/running-cycle-fast-contact-sheet.png
-            captures/running-cycle-v0.58.gif
-            captures/running-cycle-v0.58-preview.png
-            captures/running-cycle-contact-sheet-v0.58.png
+            captures/running-cycle-v0.59.gif
+            captures/running-cycle-v0.59-preview.png
+            captures/running-cycle-contact-sheet-v0.59.png
           if-no-files-found: error
           retention-days: 30
 

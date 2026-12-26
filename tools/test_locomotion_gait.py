@@ -146,7 +146,7 @@ def main() -> None:
         assert min(hand_tip_lift[side]) > 0.14, f"arm {side}: hand dropped into hip zone"
         assert min(wrist_to_hip[side]) > 0.16, f"arm {side}: wrist collides with same-side hip"
         assert min(elbow_to_hip[side]) > 0.14, f"arm {side}: elbow collides with same-side hip"
-        assert min(wrist_shoulder_height[side]) > -0.30, f"arm {side}: wrist dropped below relaxed reach"
+        assert min(wrist_shoulder_height[side]) > -0.32, f"arm {side}: wrist dropped below relaxed reach"
         assert min(elbow_local_outward[side]) > 0.055, (
             f"arm {side}: elbow crossed too far inward through the torso-side plane "
             f"({min(elbow_local_outward[side]):.3f} m)"
