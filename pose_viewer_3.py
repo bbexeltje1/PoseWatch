@@ -1221,10 +1221,14 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         outward_bend = outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis))
         outward_bend = safe_norm(outward_bend, outward_direction)
         bend_fraction = math.tanh(fore_aft / 0.12)
+        # Keep a meaningful sagittal hinge even at the exact middle of the
+        # stride. Without this floor the front/back pole vanishes there and
+        # the small outward term dominates, flaring the elbow away from the ribs.
+        sagittal_strength = 0.72 * abs(bend_fraction) + 0.34 * (1.0 - abs(bend_fraction))
+        sagittal_sign = -1.0 if bend_fraction >= 0.0 else 1.0
         arm_bend = (
-            -sagittal_bend * (0.72 * bend_fraction)
-            + outward_bend * 0.17
-            + torso_fwd * (0.16 * (1.0 - bend_fraction * bend_fraction))
+            sagittal_bend * (sagittal_sign * sagittal_strength)
+            + outward_bend * 0.12
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * (0.18 * air_blend)
