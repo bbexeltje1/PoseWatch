@@ -184,6 +184,7 @@ def build_humanoid(p):
             "ellipsoid",
             np.asarray(center, dtype=np.float64),
             np.asarray(radii, dtype=np.float64),
+            None,
             np.asarray(color, dtype=np.float32),
         ))
 
