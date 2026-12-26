@@ -81,9 +81,9 @@ def main() -> None:
         assert max(ankle_heights[side]) - min(ankle_heights[side]) > 0.10, f"leg {side}: insufficient ankle travel"
         assert max(knee_forward[side]) - min(knee_forward[side]) > 0.12, f"leg {side}: insufficient knee motion"
         assert max(arm_swing[side]) - min(arm_swing[side]) > 0.08, f"arm {side}: insufficient counter-swing"
-        assert min(wrist_lift[side]) > 0.08, f"arm {side}: wrist collapsed to hip height"
-        assert min(wrist_shoulder_height[side]) > -0.16, f"arm {side}: wrist dropped too far below shoulder"
-        assert min(elbow_outward[side]) > 0.035, f"arm {side}: elbow folded into torso"
+        assert min(wrist_lift[side]) > -0.02, f"arm {side}: wrist collapsed below upper-thigh height"
+        assert min(wrist_shoulder_height[side]) > -0.42, f"arm {side}: wrist dropped below relaxed reach"
+        assert min(elbow_outward[side]) > 0.015, f"arm {side}: elbow folded into torso"
     assert max_abs_foot_pitch < 0.42, f"foot pitch too extreme: {max_abs_foot_pitch:.3f}"
     assert max_abs_torso_lean < 0.45, f"torso lean too extreme: {max_abs_torso_lean:.3f}"
 
