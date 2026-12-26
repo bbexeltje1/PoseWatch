@@ -1219,6 +1219,11 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * (0.18 * air_blend) + np.array([0.0, 0.035 * air_blend, 0.0])
+        # Do not let the elbow pole carry a local-right component. Its only job
+        # is to choose the bend within the sagittal plane; lateral spread comes
+        # from the arm root and wrist target, not from an extra IK shove.
+        arm_bend -= torso_right * float(np.dot(arm_bend, torso_right))
+        arm_bend = safe_norm(arm_bend, torso_fwd)
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
         tip = wrist + fore_dir * (lower_arm * cfg.hand_tip_forearm_fraction) + torso_fwd * cfg.hand_tip_forward_offset_m
