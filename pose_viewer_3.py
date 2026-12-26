@@ -1312,7 +1312,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             wrist
             + fore_dir * (lower_arm * min(cfg.hand_tip_forearm_fraction, 0.20))
             + torso_fwd * cfg.hand_tip_forward_offset_m
-            + np.array([0.030 * gait_activity, 0.0, 0.0])
+            + np.array([0.0, 0.030 * gait_activity, 0.0])
         )
 
         clavicles.append(clavicle)
