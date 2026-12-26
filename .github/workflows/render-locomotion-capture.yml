@@ -8,6 +8,7 @@ on:
     paths:
       - "pose_viewer_3.py"
       - "tools/render_locomotion_capture.py"
+      - "tools/render_jump_capture.py"
       - "tools/test_locomotion_gait.py"
       - "tools/procedural_body.py"
       - "tools/create_locomotion_contact_sheet.py"
@@ -41,6 +42,8 @@ jobs:
         run: python tools/test_locomotion_gait.py
       - name: Render actual PoseWatch locomotion
         run: python tools/render_locomotion_capture.py
+      - name: Render jump mechanics
+        run: python tools/render_jump_capture.py
       - name: Create visual review contact sheet
         run: python tools/create_locomotion_contact_sheet.py
       - name: Commit capture and visual review images
@@ -62,5 +65,7 @@ jobs:
           path: |
             captures/four-gait-contact-sheet-v*.png
             captures/four-gait-comparison-v*.gif
+            captures/jump-cycle-v*.gif
+            captures/jump-cycle-v*-preview.png
           if-no-files-found: error
           retention-days: 30
