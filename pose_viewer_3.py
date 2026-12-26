@@ -231,6 +231,24 @@ class PoseConfig:
 
 
 @dataclass
+class FootTrajectoryState:
+    """Latched world-space stance and predicted swing state for one foot."""
+
+    initialized: bool = False
+    in_stance: bool = True
+    last_side_phase: float = 0.0
+    stance_fraction: float = 0.62
+    planted_position: np.ndarray = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
+    planted_yaw: float = 0.0
+    swing_start: np.ndarray = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
+    swing_target: np.ndarray = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
+    swing_start_yaw: float = 0.0
+    swing_target_yaw: float = 0.0
+    swing_stride_m: float = 1.0
+    swing_stance_fraction: float = 0.62
+
+
+@dataclass
 class ControllerState:
     position: np.ndarray = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
     velocity: np.ndarray = field(default_factory=lambda: np.zeros(3, dtype=np.float64))
@@ -253,6 +271,10 @@ class ControllerState:
     side_lean_vel: float = 0.0
     strafe_input: float = 0.0
     turn_rate: float = 0.0
+    gait_cycle_start_distance: float = 0.0
+    gait_cycle_stride_m: float = 0.0
+    gait_cycle_initialized: bool = False
+    foot_contacts: List[FootTrajectoryState] = field(default_factory=lambda: [FootTrajectoryState(), FootTrajectoryState()])
 
 
 @dataclass
@@ -307,6 +329,147 @@ def blend_gait_profiles(a: GaitProfile, b: GaitProfile, weight: float) -> GaitPr
         for name in GaitProfile.__dataclass_fields__
     }
     return GaitProfile(**values)
+
+
+def compute_gait_phase(state: ControllerState, requested_stride_m: float, forced_phase: Optional[float] = None) -> float:
+    """Latch stride length for the active left-right cycle; retune only at its wrap."""
+    if forced_phase is not None:
+        return wrap_unit(forced_phase)
+    requested_stride_m = max(float(requested_stride_m), 0.1)
+    travelled = max(0.0, float(state.distance_travelled))
+    if not state.gait_cycle_initialized:
+        state.gait_cycle_initialized = True
+        state.gait_cycle_stride_m = requested_stride_m
+        completed = math.floor(travelled / requested_stride_m)
+        state.gait_cycle_start_distance = completed * requested_stride_m
+    else:
+        active_stride = max(state.gait_cycle_stride_m, 0.1)
+        distance_in_cycle = travelled - state.gait_cycle_start_distance
+        if distance_in_cycle < -1e-6:
+            state.gait_cycle_start_distance = travelled
+            state.gait_cycle_stride_m = requested_stride_m
+            distance_in_cycle = 0.0
+        if distance_in_cycle >= active_stride:
+            completed = math.floor(distance_in_cycle / active_stride)
+            state.gait_cycle_start_distance += completed * active_stride
+            state.gait_cycle_stride_m = requested_stride_m
+    return wrap_unit((travelled - state.gait_cycle_start_distance) / max(state.gait_cycle_stride_m, 0.1))
+
+
+def predict_foot_landing(
+    root: np.ndarray, velocity: np.ndarray, acceleration: np.ndarray, yaw: float, turn_rate: float,
+    speed: float, stride_m: float, stance_fraction: float, side_sign: float, hip_offset: float, ankle_height_m: float
+) -> Tuple[np.ndarray, float]:
+    """Predict touchdown from root travel, bounded acceleration, and future heading."""
+    swing_distance = max(0.0, stride_m * (1.0 - stance_fraction))
+    swing_time = swing_distance / max(speed, 0.35)
+    horizontal_velocity = np.array([velocity[0], 0.0, velocity[2]], dtype=np.float64)
+    horizontal_acceleration = np.array([acceleration[0], 0.0, acceleration[2]], dtype=np.float64)
+    acceleration_lead = 0.5 * horizontal_acceleration * swing_time * swing_time
+    max_acceleration_lead = max(0.02, stride_m * 0.22)
+    lead_length = float(np.linalg.norm(acceleration_lead))
+    if lead_length > max_acceleration_lead:
+        acceleration_lead *= max_acceleration_lead / lead_length
+    predicted_root = root + horizontal_velocity * swing_time + acceleration_lead
+    predicted_yaw = wrap_angle(yaw + clamp(turn_rate, -3.0, 3.0) * swing_time)
+    future_forward = np.array([math.sin(predicted_yaw), 0.0, -math.cos(predicted_yaw)])
+    future_right = np.array([math.cos(predicted_yaw), 0.0, math.sin(predicted_yaw)])
+    target = (
+        predicted_root + future_forward * (0.5 * stride_m * stance_fraction)
+        + future_right * (side_sign * hip_offset) + np.array([0.0, ankle_height_m, 0.0])
+    )
+    return target, predicted_yaw
+
+
+def sample_world_foot_target(
+    foot_state: FootTrajectoryState, root_position: np.ndarray, velocity: np.ndarray, acceleration: np.ndarray,
+    yaw: float, turn_rate: float, speed: float, side_phase: float, stance_fraction: float, stride_m: float,
+    side_sign: float, hip_offset: float, ankle_height_m: float, swing_height_m: float, grounded: bool = True
+) -> Tuple[np.ndarray, float, str]:
+    """Sample a latched world-space stance point or zero-tangent Hermite swing path."""
+    root = np.asarray(root_position, dtype=np.float64)
+    velocity = np.asarray(velocity, dtype=np.float64)
+    acceleration = np.asarray(acceleration, dtype=np.float64)
+    phase = wrap_unit(side_phase)
+    yaw = wrap_angle(float(yaw))
+    forward = np.array([math.sin(yaw), 0.0, -math.cos(yaw)])
+    right = np.array([math.cos(yaw), 0.0, math.sin(yaw)])
+
+    if not grounded:
+        foot_state.initialized = False
+        return root + right * (side_sign * hip_offset) + np.array([0.0, ankle_height_m + 0.12, 0.0]), yaw, "air"
+
+    if speed < 0.08:
+        foot_state.initialized = False
+        resting = root + right * (side_sign * hip_offset) + forward * (side_sign * 0.055)
+        return resting + np.array([0.0, ankle_height_m, 0.0]), yaw, "idle"
+
+    if foot_state.initialized:
+        previous = foot_state.last_side_phase
+        wrapped_forward = phase < previous - 0.5
+        scrubbed_backward = phase < previous - 1e-4 and not wrapped_forward
+        scrubbed_forward = phase - previous > 0.45
+        if scrubbed_backward or scrubbed_forward:
+            foot_state.initialized = False
+
+    if not foot_state.initialized:
+        foot_state.initialized = True
+        foot_state.stance_fraction = clamp(stance_fraction, 0.32, 0.82)
+        foot_state.last_side_phase = phase
+        foot_state.in_stance = phase < foot_state.stance_fraction
+        foot_state.planted_yaw = yaw
+        if foot_state.in_stance:
+            u = phase / max(foot_state.stance_fraction, 1e-5)
+            foot_state.planted_position = (
+                root + right * (side_sign * hip_offset)
+                + forward * (stride_m * foot_state.stance_fraction * (0.5 - u))
+                + np.array([0.0, ankle_height_m, 0.0])
+            )
+        else:
+            foot_state.swing_stance_fraction = foot_state.stance_fraction
+            foot_state.swing_stride_m = stride_m
+            foot_state.swing_start = (
+                root - forward * (0.5 * stride_m * foot_state.stance_fraction)
+                + right * (side_sign * hip_offset) + np.array([0.0, ankle_height_m, 0.0])
+            )
+            foot_state.swing_start_yaw = yaw
+            foot_state.swing_target, foot_state.swing_target_yaw = predict_foot_landing(
+                root, velocity, acceleration, yaw, turn_rate, speed, stride_m,
+                foot_state.stance_fraction, side_sign, hip_offset, ankle_height_m
+            )
+    else:
+        previous = foot_state.last_side_phase
+        if phase < previous - 0.5:
+            foot_state.in_stance = True
+            foot_state.planted_position = foot_state.swing_target.copy()
+            foot_state.planted_yaw = foot_state.swing_target_yaw
+            foot_state.stance_fraction = clamp(stance_fraction, 0.32, 0.82)
+        elif foot_state.in_stance and phase >= foot_state.stance_fraction:
+            foot_state.in_stance = False
+            foot_state.swing_start = foot_state.planted_position.copy()
+            foot_state.swing_start_yaw = foot_state.planted_yaw
+            foot_state.swing_stride_m = stride_m
+            foot_state.swing_stance_fraction = foot_state.stance_fraction
+            foot_state.swing_target, foot_state.swing_target_yaw = predict_foot_landing(
+                root, velocity, acceleration, yaw, turn_rate, speed, foot_state.swing_stride_m,
+                foot_state.swing_stance_fraction, side_sign, hip_offset, ankle_height_m
+            )
+        foot_state.last_side_phase = phase
+
+    if foot_state.in_stance:
+        return foot_state.planted_position.copy(), foot_state.planted_yaw, "stance"
+
+    swing_stance = foot_state.swing_stance_fraction
+    swing_progress = clamp((phase - swing_stance) / max(1.0 - swing_stance, 1e-5), 0.0, 1.0)
+    t = swing_progress
+    t2, t3 = t * t, t * t * t
+    h00 = 2.0 * t3 - 3.0 * t2 + 1.0
+    h01 = -2.0 * t3 + 3.0 * t2
+    target = foot_state.swing_start * h00 + foot_state.swing_target * h01
+    target[1] += max(0.0, swing_height_m) * 16.0 * t2 * (1.0 - t) * (1.0 - t)
+    yaw_delta = wrap_angle(foot_state.swing_target_yaw - foot_state.swing_start_yaw)
+    swing_yaw = wrap_angle(foot_state.swing_start_yaw + yaw_delta * smoothstep(0.0, 1.0, t))
+    return target, swing_yaw, "swing"
 
 def soft_limit(val: float, limit: float, softness: float = 0.22) -> float:
     if limit <= 1e-6:
@@ -548,15 +711,12 @@ def solve_two_bone_ozz(
 # Running keeps a substantial support phase; flight and toe-off are restrained for a grounded feel.
 # Smooth swing recovery avoids exaggerated knee snaps and excessive heel lift.
 def gait_subphase_curves(
-    side_phase: float, stance: float, run_blend: float, sprint_blend: float
+    side_phase: float, stance: float, run_blend: float, sprint_blend: float, profile: GaitProfile
 ) -> Tuple[float, float, float, float, float]:
     stance = clamp(stance, 0.25, 0.85)
     if side_phase < stance:
         u = side_phase / max(stance, 1e-5)
         push = smoothstep(0.56, 1.0, u)
-        # Exact linear counter-travel keeps the foot's world-space position
-        # fixed for the full support interval. The previous sinusoidal/drive
-        # offsets made the planted foot creep relative to the ground.
         foot_fwd_norm = 0.5 - u
         load_dip = math.sin(math.pi * clamp(u / 0.45, 0.0, 1.0)) * (0.008 + 0.010 * run_blend)
         ankle_lift_m = 0.055 - load_dip + push * (0.035 + 0.035 * sprint_blend)
@@ -570,22 +730,19 @@ def gait_subphase_curves(
         return foot_fwd_norm, ankle_lift_m, swing_flex, toe_off, pitch_rad
 
     u = (side_phase - stance) / max(1.0 - stance, 1e-5)
-    tuck_env = math.sin(math.pi * (u ** 0.72))
+    lift_exp = clamp(profile.swing_lift_exponent, 0.2, 2.0)
+    heel_exp = clamp(profile.heel_lift_exponent, 0.2, 2.0)
+    tuck_env = math.sin(math.pi * (u ** lift_exp))
     drive_env = smoothstep(0.15, 0.85, u)
     foot_fwd_norm = cubic_hermite(-0.5, 0.5, -1.05, -0.82, u)
-    heel_raise = (0.045 + 0.070 * run_blend + 0.085 * sprint_blend) * math.sin(math.pi * (u ** 0.72))
+    heel_raise = (0.045 + 0.070 * run_blend + 0.085 * sprint_blend) * math.sin(math.pi * (u ** heel_exp))
     knee_arc = (0.045 + 0.105 * run_blend + 0.135 * sprint_blend) * tuck_env
     ankle_lift_m = 0.055 + heel_raise + knee_arc * 0.45
-    swing_flex = clamp(
-        tuck_env * (0.68 + 0.16 * run_blend + 0.14 * sprint_blend) + 0.10 * drive_env,
-        0.0,
-        1.0,
-    )
+    swing_flex = clamp(tuck_env * (0.68 + 0.16 * run_blend + 0.14 * sprint_blend) + 0.10 * drive_env, 0.0, 1.0)
     toe_off = max(0.0, 1.0 - u * 2.2)
     pitch_rad = (
         (1.0 - smoothstep(0.0, 0.35, u)) * 0.12
-        + tuck_env * 0.12
-        + smoothstep(0.70, 1.0, u) * 0.10
+        + tuck_env * 0.12 + smoothstep(0.70, 1.0, u) * 0.10
     )
     return foot_fwd_norm, ankle_lift_m, swing_flex, toe_off, pitch_rad
 
@@ -712,6 +869,10 @@ def step_controller(
     else:
         state.grounded = False
 
+    if state.jumped_this_step or (not was_grounded and state.grounded):
+        for foot_contact in state.foot_contacts:
+            foot_contact.initialized = False
+
     state.land_impact *= math.exp(-11.0 * dt)
     state.relax_timer = max(0.0, state.relax_timer - dt)
     if state.stumble_active:
@@ -762,10 +923,23 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     run_spd = max(ctrl.run_speed, walk_spd + 0.1)
     sprint_spd = max(ctrl.sprint_speed, run_spd)
 
-    run_blend = 0.0 if state.walking else smoothstep(walk_spd * 0.85, run_spd, speed)
-    sprint_blend = smoothstep(min(run_spd + 0.2, sprint_spd), sprint_spd, speed) if state.sprinting else 0.0
+    run_blend = 0.0 if state.walking else smoothstep(
+        walk_spd * cfg.animations.walk_to_run_start_scale, run_spd, speed
+    )
+    sprint_blend = smoothstep(
+        min(run_spd + cfg.animations.run_to_sprint_start_offset, sprint_spd), sprint_spd, speed
+    ) if state.sprinting else 0.0
     gait_activity = smoothstep(0.05, 0.30, speed)
     air_blend = 0.0 if state.grounded else 1.0
+    profiles = cfg.animations.gaits
+    idle_profile = GaitProfile(**vars(profiles.get("idle", GaitProfile())))
+    idle_profile.elbow_flex_radians = cfg.idle_elbow_flex
+    walk_profile = profiles.get("walk", GaitProfile())
+    run_profile = profiles.get("run", GaitProfile())
+    sprint_profile = profiles.get("sprint", run_profile)
+    profile = blend_gait_profiles(idle_profile, walk_profile, gait_activity)
+    profile = blend_gait_profiles(profile, run_profile, run_blend)
+    profile = blend_gait_profiles(profile, sprint_profile, sprint_blend)
     jump_rise = air_blend * smoothstep(0.0, 2.0, state.velocity[1])
     jump_apex = air_blend * (1.0 - clamp(abs(float(state.velocity[1])) / 2.8, 0.0, 1.0))
 
@@ -779,7 +953,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     # stays human (roughly 120 steps/min walking, 175 running, 195 sprinting)
     # instead of accelerating the legs into a rapid shuffle at higher speeds.
     stride_factor = 1.55 + 0.55 * run_blend + 0.70 * sprint_blend
-    eff_stride = cfg.stride_length_m * stride_factor
+    eff_stride = cfg.stride_length_m * stride_factor * profile.stride_scale
     min_walk_stance = 0.5 + 0.5 * cfg.double_support_fraction
     stance = clamp(
         (1.0 - sprint_blend) * ((1.0 - run_blend) * max(cfg.stance_fraction, min_walk_stance) + run_blend * 0.36)
@@ -787,7 +961,8 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         0.38,
         0.82,
     )
-    gait_phase = wrap_unit(_phase_override if _phase_freeze else state.distance_travelled / max(eff_stride, 0.1))
+    stance = clamp(stance * profile.stance_scale, 0.32, 0.82)
+    gait_phase = compute_gait_phase(state, eff_stride, _phase_override if _phase_freeze else None)
     phase_angle = gait_phase * 2.0 * math.pi
 
     landing_dip = state.land_impact * 0.105
@@ -795,22 +970,18 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         math.cos(phase_angle * 2.0) * (0.010 + 0.012 * run_blend + 0.006 * sprint_blend)
         + 0.012 * run_blend
         + 0.016 * sprint_blend
-    ) * gait_activity * (cfg.pelvis_bob_m / 0.032) - landing_dip
+    ) * gait_activity * (cfg.pelvis_bob_m / 0.032) * profile.pelvis_bob_scale - landing_dip
 
     yaw = state.facing_yaw
     forward = np.array([math.sin(yaw), 0.0, -math.cos(yaw)])
     right = np.array([math.cos(yaw), 0.0, math.sin(yaw)])
 
     relax_soft = 1.0 + state.relax_timer * 0.6
-    max_lean = clamp(max(cfg.torso_lean_scale, 0.28), 0.28, 0.42)
+    max_lean = clamp(max(cfg.torso_lean_scale * profile.torso_lean_scale, 0.28), 0.28, 0.42)
     raw_lean = (
-        0.025 * gait_activity
-        + 0.085 * run_blend
-        + 0.12 * sprint_blend
-        + 0.055 * jump_rise
-        + state.lean_spring
-        + stumble_env * 0.18
-        - air_blend * 0.05
+        (0.025 * gait_activity + 0.085 * run_blend + 0.12 * sprint_blend + 0.055 * jump_rise)
+        * profile.torso_lean_scale
+        + state.lean_spring + stumble_env * 0.18 - air_blend * 0.05
     )
     torso_lean = soft_limit(raw_lean, max_lean * relax_soft, softness=0.25)
 
@@ -819,7 +990,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     raw_side_lean = state.side_lean_spring - support_weight * 0.026 + stumble_impulse * 0.55
     torso_side_lean = soft_limit(raw_side_lean, 0.25, softness=0.28)
     torso_twist = (
-        math.sin(phase_angle) * (0.050 * gait_activity + 0.045 * run_blend + 0.050 * sprint_blend)
+        math.sin(phase_angle) * (0.050 * gait_activity + 0.045 * run_blend + 0.050 * sprint_blend) * profile.torso_twist_scale
         + clamp(state.turn_rate, -2.2, 2.2) * 0.055 * clamp(speed / max(run_spd, 0.1), 0.0, 1.0)
         + state.strafe_input * 0.045
         + stumble_impulse * 0.75
@@ -851,30 +1022,28 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
     hip_offset = 0.135
     upper_leg, lower_leg = 0.53, 0.53 * cfg.knee_flex_scale
     upper_arm, lower_arm = 0.34, 0.32 * cfg.elbow_flex_scale
-    stride = eff_stride * cfg.leg_stride_scale
-    step_scale = 0.85 + 0.10 * run_blend + 0.04 * sprint_blend
+    cycle_stride = state.gait_cycle_stride_m if state.gait_cycle_initialized and not _phase_freeze else eff_stride
+    stride = cycle_stride * cfg.leg_stride_scale
+    step_scale = (0.85 + 0.10 * run_blend + 0.04 * sprint_blend) * profile.step_height_scale
 
-    hips, knees, ankles, toes, foot_pitch = [], [], [], [], []
+    hips, knees, ankles, toes, foot_pitch, foot_yaw = [], [], [], [], [], []
     clavicles, shoulders, elbows, wrists, hand_tips = [], [], [], [], []
 
-    nbp_elbow = max(cfg.idle_elbow_flex, 0.16)
-    elbow_flex = (1.0 - run_blend) * (nbp_elbow + 0.22 * gait_activity) + run_blend * 0.90
-    elbow_flex = (1.0 - sprint_blend) * elbow_flex + sprint_blend * 0.94
-    arm_amp = ((1.0 - run_blend) * 0.15 + run_blend * 0.25 + sprint_blend * 0.29) * cfg.arm_swing_scale
+    elbow_flex = profile.elbow_flex_radians
+    arm_amp = ((1.0 - run_blend) * 0.15 + run_blend * 0.25 + sprint_blend * 0.29) * cfg.arm_swing_scale * profile.arm_swing_scale
 
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
         side_phase = wrap_unit(gait_phase + (0.5 if side == 1 else 0.0))
+        foot_state = state.foot_contacts[side]
+        foot_stance = foot_state.stance_fraction if foot_state.initialized else stance
         foot_fwd_norm, ankle_lift_m, swing_flex, stance_toe_off, pitch_target = gait_subphase_curves(
-            side_phase=side_phase,
-            stance=stance,
-            run_blend=run_blend,
-            sprint_blend=sprint_blend,
+            side_phase=side_phase, stance=foot_stance, run_blend=run_blend,
+            sprint_blend=sprint_blend, profile=profile,
         )
-        foot_fwd = stride * stance * foot_fwd_norm * gait_activity * (1.0 - 0.35 * air_blend)
-        ankle_h = ankle_lift_m * step_scale if side_phase >= stance else ankle_lift_m
+        foot_fwd = stride * foot_stance * foot_fwd_norm * gait_activity * (1.0 - 0.35 * air_blend)
+        ankle_h = ankle_lift_m * step_scale
         soft_pitch = soft_limit(pitch_target, 0.38, softness=0.24)
-        foot_pitch.append(soft_pitch * (1.0 - 0.5 * air_blend) + 0.12 * air_blend)
 
         hip = pelvis + right * (sign * hip_offset) + forward * (-torso_twist * sign * 0.28)
         vert_reach = abs(hip[1] - (feet[1] + ankle_h))
@@ -882,20 +1051,34 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         max_fwd_reach = math.sqrt(max(max_leg_reach * max_leg_reach - vert_reach * vert_reach - 2.5e-5, 0.0))
         act_swing, act_toe = swing_flex * gait_activity, stance_toe_off * gait_activity
         foot_fwd = clamp(foot_fwd, -max_fwd_reach * (1.0 - 0.22 * act_swing - 0.10 * act_toe), max_fwd_reach)
-
-        flight_lift = (0.01 * run_blend + 0.02 * sprint_blend) * act_swing
-        heel_tuck = (0.025 * gait_activity + 0.04 * run_blend + 0.05 * sprint_blend) * act_swing
+        flight_lift = (0.01 * run_blend + 0.02 * sprint_blend) * profile.knee_lift_scale * act_swing
+        heel_tuck = (0.025 * gait_activity + 0.04 * run_blend + 0.05 * sprint_blend) * profile.knee_lift_scale * act_swing
         nbp_knee_lift = max(cfg.idle_knee_bend_bias, 0.0) * 0.09 * idle_factor
         air_tuck = air_blend * (0.16 + 0.10 * jump_apex + 0.025 * sign)
-        ankle_h_eff = (
-            (ankle_h + flight_lift + heel_tuck * 0.32) * gait_activity
-            + (0.085 + nbp_knee_lift) * idle_factor
-            + air_tuck
-            - landing_dip * 0.45
-        )
+        ankle_h_eff = ((ankle_h + flight_lift + heel_tuck * 0.32) * gait_activity
+                       + (0.085 + nbp_knee_lift) * idle_factor + air_tuck - landing_dip * 0.45)
         eff_foot_fwd = foot_fwd - heel_tuck * 0.22
         lateral_step = state.strafe_input * 0.035 * math.sin(phase_angle + (math.pi if side else 0.0))
         req_ankle = feet + right * (sign * hip_offset + lateral_step) + forward * eff_foot_fwd + np.array([0.0, ankle_h_eff, 0.0])
+        sampled_yaw = yaw
+        contact_kind = "air"
+        if state.grounded:
+            req_ankle, sampled_yaw, contact_kind = sample_world_foot_target(
+                foot_state, feet, state.velocity, state.acceleration, yaw, state.turn_rate, speed,
+                side_phase, stance, stride, sign, hip_offset, 0.068,
+                cfg.step_height_m * profile.step_height_scale, grounded=True,
+            )
+            if contact_kind in ("stance", "swing"):
+                foot_pitch.append(soft_pitch if contact_kind == "swing" else -0.30 * stance_toe_off * gait_activity)
+            else:
+                foot_pitch.append(0.0)
+        else:
+            sample_world_foot_target(
+                foot_state, feet, state.velocity, state.acceleration, yaw, state.turn_rate, speed,
+                side_phase, stance, stride, sign, hip_offset, 0.068, cfg.step_height_m, grounded=False,
+            )
+            foot_pitch.append(0.12)
+        foot_yaw.append(sampled_yaw)
         pole_dir = forward * (0.38 + 1.25 * act_swing + 0.20 * sprint_blend + 0.12 * idle_factor) + np.array([0.0, -0.14, 0.0])
         ik_weight = clamp(0.20 + 0.65 * gait_activity + 0.15 * act_swing, 0.0, 1.0)
         knee, ankle = solve_two_bone_ozz(
@@ -906,12 +1089,12 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
             hinge_axis=right,
             pole_dir=pole_dir,
             soften_ratio=0.94,
-            weight=ik_weight,
+            weight=1.0 if state.grounded else ik_weight,
         )
         hips.append(hip)
         knees.append(knee)
         ankles.append(ankle)
-        f_rot = rot_axis_angle(np.array([0.0, 1.0, 0.0]), -yaw) @ rot_axis_angle(np.array([1.0, 0.0, 0.0]), foot_pitch[-1])
+        f_rot = rot_axis_angle(np.array([0.0, 1.0, 0.0]), -foot_yaw[-1]) @ rot_axis_angle(np.array([1.0, 0.0, 0.0]), foot_pitch[-1])
         toes.append(ankle + f_rot @ np.array([0.0, -0.068, -0.242], dtype=np.float64))
 
         # Arms oppose the same-side leg. Use a longer, speed-scaled gait cycle
@@ -982,6 +1165,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         "ankles": ankles,
         "toes": toes,
         "foot_pitch": foot_pitch,
+        "foot_yaw": foot_yaw,
         "clavicles": clavicles,
         "shoulders": shoulders,
         "elbows": elbows,
