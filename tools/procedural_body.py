@@ -140,13 +140,7 @@ def _bones(p):
 
 
 def _skin_weights(vertices, bones):
-    """Build four-or-fewer influence weights without cross-limb contamination.
-
-    The old global nearest-bone search could blend an arm into the spine or the
-    opposite arm, and a leg into the pelvis/other leg. At fast gait poses that
-    stretched narrow orange surfaces into long fins. This keeps limb vertices
-    in their own articulated chain while retaining a soft transition at joints.
-    """
+    """Use smooth nearest-bone weights while excluding the opposite limb chain."""
     vertices = np.asarray(vertices, dtype=np.float64)
     bone_names = [item[0] for item in bones]
     bone_index = {name: index for index, name in enumerate(bone_names)}
@@ -165,66 +159,39 @@ def _skin_weights(vertices, bones):
             np.linalg.norm(vertices - nearest, axis=1) / max(radius, 0.035)
         )
     distance = np.stack(distances, axis=1)
+    x, y = vertices[:, 0], vertices[:, 1]
+
+    # Keep weights smooth across shoulder/hip junctions, but never let a left
+    # arm or leg borrow deformers from the right-side chain (or vice versa).
+    for sign, prefix, opposite in (
+        (-1.0, "L", "R"),
+        (1.0, "R", "L"),
+    ):
+        arm_rows = np.flatnonzero((y > 1.02) & (sign * x > 0.17))
+        opposite_arm = [
+            bone_index[name] for name in (
+                opposite + "_upperarm", opposite + "_forearm", opposite + "_hand"
+            ) if name in bone_index
+        ]
+        if len(arm_rows) and opposite_arm:
+            distance[arm_rows[:, None], np.asarray(opposite_arm)[None, :]] = np.inf
+
+        leg_rows = np.flatnonzero((y < 0.94) & (sign * x > 0.065))
+        opposite_leg = [
+            bone_index[name] for name in (
+                opposite + "_thigh", opposite + "_calf", opposite + "_foot"
+            ) if name in bone_index
+        ]
+        if len(leg_rows) and opposite_leg:
+            distance[leg_rows[:, None], np.asarray(opposite_leg)[None, :]] = np.inf
+
+    influence_count = min(4, len(bones))
+    ids = np.argpartition(distance, influence_count - 1, axis=1)[:, :influence_count]
+    nearest = np.take_along_axis(distance, ids, axis=1)
+    raw = 1.0 / np.maximum(nearest + 0.04, 1e-5) ** 3
+    local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
     weights = np.zeros((len(vertices), len(bones)), dtype=np.float32)
-
-    def assign(mask, candidates, influence_count=3):
-        vertex_ids = np.flatnonzero(mask)
-        if not len(vertex_ids):
-            return
-        candidate_ids = np.asarray(candidates, dtype=np.int32)
-        d = distance[np.ix_(vertex_ids, candidate_ids)]
-        count = min(influence_count, len(candidate_ids))
-        chosen_local = np.argpartition(d, count - 1, axis=1)[:, :count]
-        chosen_dist = np.take_along_axis(d, chosen_local, axis=1)
-        raw = 1.0 / np.maximum(chosen_dist + 0.04, 1e-5) ** 3
-        local = raw / np.maximum(raw.sum(axis=1, keepdims=True), 1e-9)
-        chosen_bones = candidate_ids[chosen_local]
-        row_weights = np.zeros((len(vertex_ids), len(bones)), dtype=np.float32)
-        np.put_along_axis(row_weights, chosen_bones, local.astype(np.float32), axis=1)
-        weights[vertex_ids] = row_weights
-
-    root_spine = [
-        bone_index[name] for name in ("root", "spine", "neck", "head")
-        if name in bone_index
-    ]
-    assign(np.ones(len(vertices), dtype=bool), root_spine, 3)
-
-    x = vertices[:, 0]
-    y = vertices[:, 1]
-    central = np.ones(len(vertices), dtype=bool)
-
-    # Arm regions: same-side upper arm, forearm and hand only.
-    for side, prefix in ((-1.0, "L"), (1.0, "R")):
-        arm_names = [prefix + suffix for suffix in ("_upperarm", "_forearm", "_hand")]
-        arm_ids = [bone_index[name] for name in arm_names if name in bone_index]
-        arm_mask = (y > 1.02) & (side * x > 0.17)
-        if arm_ids:
-            assign(arm_mask, arm_ids, 2)
-            central &= ~arm_mask
-
-    # Leg regions: same-side thigh, calf and foot; the pelvis/root may influence
-    # only the upper thigh transition, never the calf or foot.
-    for side, prefix in ((-1.0, "L"), (1.0, "R")):
-        leg_names = [prefix + suffix for suffix in ("_thigh", "_calf", "_foot")]
-        leg_ids = [bone_index[name] for name in leg_names if name in bone_index]
-        leg_mask = (y < 0.94) & (side * x > 0.065)
-        if leg_ids:
-            assign(leg_mask, leg_ids, 2)
-            central &= ~leg_mask
-
-    # Restore a small root influence near the hip seam to avoid a hard junction.
-    hip_mask = central & (y < 0.92) & (np.abs(x) < 0.15)
-    if "root" in bone_index:
-        assign(hip_mask, [bone_index["root"], bone_index["spine"]], 2)
-
-    # Every remaining torso/head vertex uses only the axial chain.
-    torso_mask = central & ~hip_mask
-    assign(torso_mask, root_spine, 3)
-
-    # Correct for any vertices not covered by the region masks.
-    empty = weights.sum(axis=1) <= 1e-8
-    if np.any(empty):
-        assign(empty, root_spine, 3)
+    np.put_along_axis(weights, ids, local.astype(np.float32), axis=1)
     weights /= np.maximum(weights.sum(axis=1, keepdims=True), 1e-8)
     return weights
 
