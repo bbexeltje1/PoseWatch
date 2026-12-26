@@ -1,26 +1,102 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "controller": {
     "radiusMeters": 0.34,
     "standingHeightMeters": 1.82,
+    "roomHalfExtentMeters": 8,
     "walkSpeedMetersPerSecond": 2.1,
     "runSpeedMetersPerSecond": 4.2,
-    "sprintSpeedMetersPerSecond": 6.2
+    "sprintSpeedMetersPerSecond": 6.2,
+    "groundAccelerationMetersPerSecondSquared": 20,
+    "brakingMetersPerSecondSquared": 18,
+    "airControlAccelerationMetersPerSecondSquared": 5,
+    "groundFrictionPerSecond": 4.5,
+    "airDragPerSecond": 0.35,
+    "gravityMetersPerSecondSquared": 19.62,
+    "jumpSpeedMetersPerSecond": 6.6,
+    "jumpBufferSeconds": 0.12,
+    "coyoteTimeSeconds": 0.1,
+    "turnSpeedRadiansPerSecond": 2.2
   },
   "pose": {
     "strideLengthMeters": 1.35,
     "stepHeightMeters": 0.18,
-    "torsoLeanScale": 0.248,
+    "stanceFraction": 0.62,
+    "doubleSupportFraction": 0.18,
+    "legStrideScale": 1,
     "armSwingScale": 0.82,
+    "kneeFlexScale": 1,
+    "elbowFlexScale": 1,
     "pelvisBobMeters": 0.028,
+    "torsoLeanScale": 0.248,
+    "handTipForearmFraction": 0.36,
+    "handTipForwardOffsetMeters": 0,
+    "forearmBoneRadiusZ": 0.05,
     "idlePelvisLiftMeters": 0.025,
     "idleKneeBendBias": -0.35,
     "idleElbowFlex": 0.12,
     "kneePoleSide": -0.35,
     "armSwingInvert": true,
-    "flipArms": false,
-    "handTipForearmFraction": 0.36,
-    "handTipForwardOffsetMeters": 0.0,
-    "forearmBoneRadiusZ": 0.05
+    "flipArms": false
+  },
+  "animations": {
+    "transitions": {
+      "walkToRunStartScale": 0.85,
+      "runToSprintStartOffsetMetersPerSecond": 0.2
+    },
+    "gaits": {
+      "idle": {
+        "strideScale": 1,
+        "stanceScale": 1,
+        "stepHeightScale": 1,
+        "kneeLiftScale": 1,
+        "armSwingScale": 1,
+        "elbowFlexRadians": 0.12,
+        "torsoLeanScale": 1,
+        "torsoTwistScale": 1,
+        "pelvisBobScale": 1,
+        "swingLiftExponent": 0.72,
+        "heelLiftExponent": 0.72
+      },
+      "walk": {
+        "strideScale": 1,
+        "stanceScale": 1,
+        "stepHeightScale": 1,
+        "kneeLiftScale": 1,
+        "armSwingScale": 1,
+        "elbowFlexRadians": 0.38,
+        "torsoLeanScale": 1,
+        "torsoTwistScale": 1,
+        "pelvisBobScale": 1,
+        "swingLiftExponent": 0.72,
+        "heelLiftExponent": 0.72
+      },
+      "run": {
+        "strideScale": 1,
+        "stanceScale": 0.7419354839,
+        "stepHeightScale": 1,
+        "kneeLiftScale": 1,
+        "armSwingScale": 1,
+        "elbowFlexRadians": 0.9,
+        "torsoLeanScale": 1,
+        "torsoTwistScale": 1,
+        "pelvisBobScale": 1,
+        "swingLiftExponent": 0.72,
+        "heelLiftExponent": 0.72
+      },
+      "sprint": {
+        "strideScale": 1,
+        "stanceScale": 0.7258064516,
+        "stepHeightScale": 1,
+        "kneeLiftScale": 1,
+        "armSwingScale": 1,
+        "elbowFlexRadians": 0.94,
+        "torsoLeanScale": 1,
+        "torsoTwistScale": 1,
+        "pelvisBobScale": 1,
+        "swingLiftExponent": 0.72,
+        "heelLiftExponent": 0.72
+      }
+    }
   }
 }
