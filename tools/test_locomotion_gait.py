@@ -120,10 +120,13 @@ def main() -> None:
                 outward_direction - arm_axis * float(np.dot(outward_direction, arm_axis)),
                 outward_direction,
             )
-            expected_pole = pose.safe_norm(
-                down_pole * 0.30 + back_pole * 0.20 + outward_pole * 0.50,
-                down_pole,
+            expected_pole = (
+                down_pole * 0.42 + back_pole * 0.30 + outward_pole * 0.28
             )
+            outward_strength = float(np.dot(expected_pole, outward_pole))
+            if outward_strength < 0.14:
+                expected_pole += outward_pole * (0.14 - outward_strength)
+            expected_pole = pose.safe_norm(expected_pole, down_pole)
             actual_elbow_pole = pose.safe_norm(elbow_perp, expected_pole)
             elbow_pole_alignment[side].append(float(np.dot(actual_elbow_pole, expected_pole)))
             ankle_delta = np.asarray(data["ankles"][side]) - np.asarray(data["hips"][side])

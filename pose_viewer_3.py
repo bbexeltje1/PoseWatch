@@ -1224,12 +1224,17 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         rearward_bend = rearward_direction - arm_axis * float(np.dot(rearward_direction, arm_axis))
         rearward_bend = safe_norm(rearward_bend, outward_bend)
         arm_bend = (
-            downward_bend * 0.30
-            + rearward_bend * 0.20
-            + outward_bend * 0.50
+            downward_bend * 0.42
+            + rearward_bend * 0.30
+            + outward_bend * 0.28
         )
         if air_blend > 0.0:
             arm_bend += torso_fwd * (0.18 * air_blend)
+        # Enforce only a small outward elbow component so the hinge clears the
+        # rib cage without the large sideward flare from a fixed lateral blend.
+        outward_component = float(np.dot(arm_bend, outward_bend))
+        if outward_component < 0.14:
+            arm_bend += outward_bend * (0.14 - outward_component)
         arm_bend = safe_norm(arm_bend, downward_bend)
         elbow = solve_two_bone_middle(shoulder, wrist, upper_arm, lower_arm, arm_bend)
         fore_dir = safe_norm(wrist - elbow, np.array([0.0, -1.0, 0.0]))
