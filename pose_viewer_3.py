@@ -1175,7 +1175,7 @@ def build_pose(state: ControllerState, ctrl: ControllerConfig, cfg: PoseConfig) 
         fore_aft = -arm_dir * math.cos(arm_phase) * swing_amp * cfg.arm_swing_scale * profile.arm_swing_scale * gait_activity
         fore_aft += -clamp(state.turn_rate, -2.2, 2.2) * 0.014 * sign
         rest_drop = 0.55
-        gait_drop = 0.17 * (1.0 - run_blend) + 0.15 * run_blend
+        gait_drop = 0.12 * (1.0 - run_blend) + 0.10 * run_blend
         wrist_drop = rest_drop * (1.0 - gait_activity) + gait_drop * gait_activity
         # Give the wrist a shallow elliptical path: it rises on the forward
         # stroke and has a little more vertical travel as it passes the side of
