@@ -159,133 +159,226 @@ def _skin_weights(vertices, bones):
 
 
 def build_humanoid(p):
-    vertices, faces, colors = [], [], []
+    """Build one continuous, reference-driven Android Maxim surface.
 
-    # Continuous orange anatomical trunk. The shoulder yoke is an overlay, not
-    # a stack of chunky breastplate pieces.
-    torso_y = [.76, .82, .89, .97, 1.05, 1.14, 1.23, 1.32, 1.41, 1.49, 1.56, 1.63]
-    torso_rx = [.16, .18, .18, .16, .145, .148, .155, .17, .19, .215, .22, .17]
-    torso_rz = [.12, .13, .13, .115, .105, .11, .115, .125, .14, .15, .145, .115]
-    _loft(vertices, faces, colors, [(0., y, 0.) for y in torso_y],
-          list(zip(torso_rx, torso_rz)), segments=40,
-          ring_colors=[ORANGE, ORANGE, ORANGE_LIGHT, ORANGE, ORANGE,
-                       ORANGE_LIGHT, ORANGE, ORANGE, ORANGE_LIGHT, ORANGE,
-                       ORANGE, ORANGE])
+    The body is a smooth union of anatomical SDF volumes, meshed once in bind
+    pose. This avoids the disconnected overlapping lofts that caused visible
+    holes, sharp intersections and detached-looking shells in the old preview.
+    """
+    from skimage.measure import marching_cubes
 
-    # Distinct burnt-orange neck, then the pale, human-shaped head.
-    _loft(vertices, faces, colors,
-          [(0., 1.53, 0.), (0., 1.59, 0.), (0., 1.66, 0.), (0., 1.74, 0.)],
-          [(.062, .066), (.058, .060), (.062, .066), (.070, .075)],
-          segments=32, ring_colors=[NECK_ORANGE, NECK_ORANGE, NECK_ORANGE, NECK_ORANGE])
-    head_anchor = np.asarray(p["head"], dtype=np.float64)
-    head_y = head_anchor[1]
-    head_points = [
-        (0., head_y - .005, 0.), (0., head_y + .055, 0.),
-        (0., head_y + .12, 0.), (0., head_y + .19, 0.),
-        (0., head_y + .255, 0.), (0., head_y + .29, 0.),
-    ]
-    head_radii = [(.064, .071), (.090, .095), (.106, .112),
-                  (.105, .112), (.085, .092), (.047, .055)]
-    _loft(vertices, faces, colors, head_points, head_radii,
-          segments=40, ring_colors=[FACE] * len(head_points))
+    # Each entry is (kind, first, second, radii, colour). Capsules use
+    # (start, end, r_start, r_end) encoded in the same fields.
+    groups = {
+        "orange": [],
+        "ivory": [],
+        "face": [],
+        "eye_white": [],
+        "iris": [],
+        "pupil": [],
+        "lip": [],
+    }
 
-    # Human face: pale sclera, natural light-blue irises, small pupils, brow,
-    # nose bridge and a restrained lip line. All details follow the head bone.
-    for side in (-1., 1.):
-        eye_x = side * .043
-        eye_y = head_y + .165
-        _ellipsoid(vertices, faces, colors, (eye_x, eye_y, -.098),
-                   (.018, .012, .008), EYE_WHITE, rings=10, segments=24)
-        _ellipsoid(vertices, faces, colors, (eye_x, eye_y, -.105),
-                   (.0075, .0085, .0038), IRIS_BLUE, rings=10, segments=20)
-        _ellipsoid(vertices, faces, colors, (eye_x, eye_y, -.108),
-                   (.0032, .0050, .0020), PUPIL, rings=8, segments=16)
-        _ellipsoid(vertices, faces, colors, (eye_x, head_y + .185, -.094),
-                   (.022, .0045, .004), FACE, rings=8, segments=20)
-        _ellipsoid(vertices, faces, colors, (side * .090, head_y + .105, -.003),
-                   (.014, .030, .018), FACE, rings=10, segments=20)
-    _ellipsoid(vertices, faces, colors, (0., head_y + .105, -.112),
-               (.013, .032, .014), FACE, rings=12, segments=20)
-    _ellipsoid(vertices, faces, colors, (0., head_y + .079, -.123),
-               (.017, .011, .012), FACE, rings=10, segments=20)
-    _ellipsoid(vertices, faces, colors, (0., head_y + .045, -.104),
-               (.022, .0030, .0032), LIP, rings=8, segments=24)
+    def ell(group, center, radii, color):
+        groups[group].append((
+            "ellipsoid",
+            np.asarray(center, dtype=np.float64),
+            np.asarray(radii, dtype=np.float64),
+            np.asarray(color, dtype=np.float32),
+        ))
 
+    def cap(group, a, b, radius_a, radius_b, color):
+        groups[group].append((
+            "capsule",
+            np.asarray(a, dtype=np.float64),
+            np.asarray(b, dtype=np.float64),
+            np.asarray([radius_a, radius_b, 0.0], dtype=np.float64),
+            np.asarray(color, dtype=np.float32),
+        ))
+
+    pelvis = np.asarray(p["pelvis"], dtype=np.float64)
+    chest = np.asarray(p["chest"], dtype=np.float64)
+    neck = np.asarray(p["neck"], dtype=np.float64)
+    head = np.asarray(p["head"], dtype=np.float64)
+    shoulders = [np.asarray(v, dtype=np.float64) for v in p["shoulders"]]
+    elbows = [np.asarray(v, dtype=np.float64) for v in p["elbows"]]
+    wrists = [np.asarray(v, dtype=np.float64) for v in p["wrists"]]
+    hands = [np.asarray(v, dtype=np.float64) for v in p["hand_tips"]]
+    hips = [np.asarray(v, dtype=np.float64) for v in p["hips"]]
+    knees = [np.asarray(v, dtype=np.float64) for v in p["knees"]]
+    ankles = [np.asarray(v, dtype=np.float64) for v in p["ankles"]]
+    toes = [np.asarray(v, dtype=np.float64) for v in p["toes"]]
+
+    # Continuous orange anatomy: a shaped chest, narrower waist, abdomen,
+    # central pelvis and connected arms/neck. Overlap is deliberately fused.
+    ell("orange", (0.0, 1.285, 0.0), (0.205, 0.305, 0.142), ORANGE)
+    ell("orange", (0.0, 1.435, -0.002), (0.238, 0.165, 0.151), ORANGE_LIGHT)
+    ell("orange", (0.0, 1.185, 0.004), (0.174, 0.175, 0.124), ORANGE)
+    ell("orange", pelvis + np.array([0.0, -0.005, 0.0]),
+        (0.184, 0.142, 0.132), ORANGE)
+    cap("orange", (0.0, 1.505, 0.0), neck + np.array([0.0, 0.025, 0.0]),
+        0.061, 0.059, NECK_ORANGE)
+
+    # Smooth orange upper arms, forearms, palms and hands. Joint transitions
+    # overlap far enough that the final skin has no exposed tube ends.
     for side in range(2):
-        sign = -1. if side == 0 else 1.
-        sh = np.asarray(p["shoulders"][side], dtype=np.float64)
-        el = np.asarray(p["elbows"][side], dtype=np.float64)
-        wr = np.asarray(p["wrists"][side], dtype=np.float64)
-        hand = np.asarray(p["hand_tips"][side], dtype=np.float64)
-        hip = np.asarray(p["hips"][side], dtype=np.float64)
-        knee = np.asarray(p["knees"][side], dtype=np.float64)
-        ankle = np.asarray(p["ankles"][side], dtype=np.float64)
-        toe = np.asarray(p["toes"][side], dtype=np.float64)
+        cap("orange", shoulders[side], elbows[side], 0.061, 0.049, ORANGE)
+        cap("orange", elbows[side], wrists[side], 0.049, 0.038, ORANGE_LIGHT)
+        cap("orange", wrists[side], hands[side], 0.034, 0.026, ORANGE)
+        palm_center = wrists[side] + (hands[side] - wrists[side]) * 0.31
+        ell("orange", palm_center, (0.040, 0.052, 0.032), ORANGE)
 
-        # White shoulder cap. The underlying arm remains a continuous orange
-        # tube so no gap appears when the arm swings.
-        _ellipsoid(vertices, faces, colors, sh + np.array([0., .012, 0.]),
-                   (.108, .125, .112), IVORY, rings=16, segments=32)
+    # Ivory ceramic shoulder yoke, rounded caps, outer hip pieces, legs,
+    # knee shells and shaped feet. Every piece is joined to its neighbour.
+    ell("ivory", chest + np.array([0.0, 0.045, 0.0]),
+        (0.258, 0.059, 0.151), IVORY)
+    for side in range(2):
+        sign = -1.0 if side == 0 else 1.0
+        ell("ivory", shoulders[side] + np.array([0.0, 0.008, 0.0]),
+            (0.091, 0.094, 0.095), IVORY)
+        ell("ivory", hips[side] + np.array([sign * 0.026, 0.005, 0.0]),
+            (0.068, 0.124, 0.104), IVORY)
+        cap("ivory", hips[side], knees[side], 0.096, 0.073, IVORY)
+        ell("ivory", knees[side] + np.array([0.0, 0.0, -0.018]),
+            (0.073, 0.069, 0.054), IVORY)
+        cap("ivory", knees[side], ankles[side], 0.071, 0.053, IVORY)
+        foot_center = ankles[side] + (toes[side] - ankles[side]) * 0.48
+        ell("ivory", foot_center, (0.075, 0.052, 0.145), IVORY)
+        ell("ivory", ankles[side] + np.array([0.0, -0.012, -0.065]),
+            (0.071, 0.046, 0.090), IVORY)
 
-        # Orange arms with narrow dark seam rings at elbow and wrist.
-        inward = sh.copy()
-        inward[0] += (-1. if side == 0 else 1.) * .105
-        arm_points = [
-            inward, sh,
-            sh + (el - sh) * .34,
-            sh + (el - sh) * .88,
-            el,
-            el + (wr - el) * .14,
-            el + (wr - el) * .82,
-            wr,
-            wr + (hand - wr) * .38,
-            hand,
-        ]
-        arm_radii = [
-            (.063, .063), (.082, .078), (.079, .074), (.066, .063),
-            (.061, .059), (.055, .052), (.050, .049), (.047, .046),
-            (.045, .044), (.038, .038),
-        ]
-        arm_colors = [ORANGE, ORANGE, ORANGE_LIGHT, SEAM, ORANGE,
-                      ORANGE, ORANGE, SEAM, ORANGE, ORANGE]
-        _loft(vertices, faces, colors, arm_points, arm_radii,
-              segments=32, cap_start=False, cap_end=True, ring_colors=arm_colors)
+    # Head and face: a smooth pale face, small ears, readable nose and mouth.
+    # Eyes are fused surface details rather than floating balls or a visor.
+    face_center = head + np.array([0.0, 0.092, 0.0])
+    ell("face", face_center, (0.118, 0.139, 0.105), FACE)
+    ell("face", head + np.array([0.0, 0.025, -0.004]),
+        (0.091, 0.075, 0.091), FACE)
+    for sign in (-1.0, 1.0):
+        ell("face", face_center + np.array([sign * 0.112, -0.004, 0.0]),
+            (0.018, 0.044, 0.026), FACE)
+        eye_center = face_center + np.array([sign * 0.043, 0.025, -0.095])
+        ell("eye_white", eye_center, (0.023, 0.013, 0.011), EYE_WHITE)
+        ell("iris", eye_center + np.array([0.0, 0.0, -0.010]),
+            (0.0085, 0.0095, 0.0055), IRIS_BLUE)
+        ell("pupil", eye_center + np.array([0.0, 0.0, -0.014]),
+            (0.0038, 0.0055, 0.0028), PUPIL)
+        ell("face", eye_center + np.array([0.0, 0.019, 0.002]),
+            (0.026, 0.0045, 0.006), FACE)
+    ell("face", face_center + np.array([0.0, -0.030, -0.102]),
+        (0.016, 0.032, 0.017), FACE)
+    ell("face", face_center + np.array([0.0, -0.058, -0.104]),
+        (0.021, 0.010, 0.010), FACE)
+    ell("lip", face_center + np.array([0.0, -0.086, -0.098]),
+        (0.022, 0.0038, 0.0045), LIP)
 
-        # White outer hip panels; orange remains visible down the centre.
-        outer_hip = hip + np.array([sign * .073, -.005, -.004])
-        _ellipsoid(vertices, faces, colors, outer_hip,
-                   (.058, .145, .108), IVORY, rings=16, segments=28)
+    # Vectorised signed-distance primitives. Ellipsoid distance uses the
+    # standard first-order exact-distance approximation; capsules are tapered.
+    def eval_grid(shape, X, Y, Z):
+        kind, first, second, radii, _ = shape
+        if kind == "ellipsoid":
+            cx, cy, cz = first
+            rx, ry, rz = second
+            dx, dy, dz = X - cx, Y - cy, Z - cz
+            qx, qy, qz = dx / rx, dy / ry, dz / rz
+            k0 = np.sqrt(qx * qx + qy * qy + qz * qz)
+            k1 = np.sqrt((dx / (rx * rx)) ** 2
+                         + (dy / (ry * ry)) ** 2
+                         + (dz / (rz * rz)) ** 2)
+            return (k0 * (k0 - 1.0) / np.maximum(k1, 1e-8)).astype(np.float32)
+        ax, ay, az = first
+        bx, by, bz = second
+        vx, vy, vz = bx - ax, by - ay, bz - az
+        denom = max(vx * vx + vy * vy + vz * vz, 1e-9)
+        t = np.clip(((X - ax) * vx + (Y - ay) * vy + (Z - az) * vz) / denom, 0.0, 1.0)
+        dx, dy, dz = X - (ax + t * vx), Y - (ay + t * vy), Z - (az + t * vz)
+        radius = radii[0] + (radii[1] - radii[0]) * t
+        return (np.sqrt(dx * dx + dy * dy + dz * dz) - radius).astype(np.float32)
 
-        # Pale, rounded knee caps with fine dark seam accents.
-        _ellipsoid(vertices, faces, colors, knee + np.array([0., 0., -.012]),
-                   (.079, .078, .043), IVORY, rings=14, segments=28)
-        _ellipsoid(vertices, faces, colors, knee + np.array([0., 0., -.051]),
-                   (.080, .004, .003), SEAM, rings=6, segments=24)
+    def eval_points(shape, points):
+        kind, first, second, radii, _ = shape
+        if kind == "ellipsoid":
+            delta = points - first[None, :]
+            scaled = delta / second[None, :]
+            k0 = np.linalg.norm(scaled, axis=1)
+            k1 = np.linalg.norm(delta / (second[None, :] ** 2), axis=1)
+            return k0 * (k0 - 1.0) / np.maximum(k1, 1e-8)
+        axis = second - first
+        denom = max(float(axis @ axis), 1e-9)
+        t = np.clip(((points - first[None, :]) @ axis) / denom, 0.0, 1.0)
+        closest = first[None, :] + t[:, None] * axis[None, :]
+        radius = radii[0] + (radii[1] - radii[0]) * t
+        return np.linalg.norm(points - closest, axis=1) - radius
 
-        # Continuous white thigh-to-foot silhouette. The knee caps and hip
-        # panels sit over it as restrained overlapping shells.
-        inner = hip.copy()
-        inner[0] += (-1. if side == 0 else 1.) * .070
-        inner[1] += .035
-        leg_points = [inner, hip, hip + (knee - hip) * .48, knee,
-                      knee + (ankle - knee) * .48, ankle,
-                      ankle + (toe - ankle) * .50, toe]
-        leg_radii = [
-            (.084, .083), (.125, .117), (.117, .109), (.086, .083),
-            (.075, .073), (.061, .061), (.073, .112), (.055, .102),
-        ]
-        _loft(vertices, faces, colors, leg_points, leg_radii,
-              segments=36, cap_start=False, cap_end=True, ring_colors=[IVORY] * len(leg_points))
+    def smooth_union(a, b, radius):
+        h = np.clip(0.5 + 0.5 * (b - a) / radius, 0.0, 1.0)
+        return b * (1.0 - h) + a * h - radius * h * (1.0 - h)
 
-    # Broad white clavicle yoke, sitting above the pectoral anatomy.
-    _ellipsoid(vertices, faces, colors, (0., 1.565, -.002),
-               (.292, .060, .139), IVORY, rings=16, segments=40)
+    def combine(values, radius):
+        result = values[0]
+        for value in values[1:]:
+            result = smooth_union(result, value, radius)
+        return result
 
-    # Convert once to arrays; all decorative surfaces use the same articulated
-    # nearest-four-bone skinning as the anatomical base mesh.
-    vertices = np.asarray(vertices, dtype=np.float64)
+    # A moderately dense grid gives a continuous, closed surface while keeping
+    # first-run mesh generation practical on both Windows and GitHub runners.
+    step = 0.014
+    x_min, x_max = -0.56, 0.56
+    y_min, y_max = -0.14, 2.02
+    z_min, z_max = -0.43, 0.34
+    xs = np.arange(x_min, x_max + step * 0.5, step, dtype=np.float32)
+    ys = np.arange(y_min, y_max + step * 0.5, step, dtype=np.float32)
+    zs = np.arange(z_min, z_max + step * 0.5, step, dtype=np.float32)
+    Z, Y, X = np.meshgrid(zs, ys, xs, indexing="ij")
+
+    group_volumes = {}
+    for group, shapes in groups.items():
+        if not shapes:
+            continue
+        distances = [eval_grid(shape, X, Y, Z) for shape in shapes]
+        group_volumes[group] = combine(distances, 0.018)
+
+    overall = combine(list(group_volumes.values()), 0.016)
+    if not (float(np.min(overall)) < 0.0 < float(np.max(overall))):
+        raise RuntimeError("Procedural body SDF did not cross the zero surface.")
+
+    # Marching cubes returns vertices in z,y,x array order; convert them to the
+    # viewer's x,y,z world convention. The bounds leave padding around the skin.
+    verts_zyx, faces, _, _ = marching_cubes(
+        overall,
+        level=0.0,
+        spacing=(step, step, step),
+        gradient_direction="ascent",
+        allow_degenerate=False,
+        method="lewiner",
+    )
+    vertices = np.column_stack((
+        x_min + verts_zyx[:, 2],
+        y_min + verts_zyx[:, 1],
+        z_min + verts_zyx[:, 0],
+    )).astype(np.float64)
     faces = np.asarray(faces, dtype=np.int32)
-    colors = np.clip(np.asarray(colors, dtype=np.float32), 0., 1.)
+
+    # Evaluate each material group's SDF only at surface vertices. This keeps
+    # the material layout continuous and prevents detached per-part colour blobs.
+    point_groups = []
+    group_names = list(group_volumes.keys())
+    for group in group_names:
+        point_distances = [eval_points(shape, vertices) for shape in groups[group]]
+        point_groups.append(combine(point_distances, 0.018))
+    distances = np.stack([np.abs(v) for v in point_groups], axis=1)
+    material_weights = np.exp(-distances / 0.020)
+    material_weights /= np.maximum(material_weights.sum(axis=1, keepdims=True), 1e-9)
+    palette = np.stack([groups[name][0][4] for name in group_names], axis=0)
+    colors = np.clip(material_weights @ palette, 0.0, 1.0).astype(np.float32)
+
+    # Marching-cubes orientation changes when z,y,x is remapped to x,y,z.
+    # Ensure outward winding before generating smooth vertex normals.
+    tri = vertices[faces]
+    face_normals = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    radial = tri.mean(axis=1) - np.array([0.0, 0.98, 0.0])
+    if float(np.mean(np.einsum("ij,ij->i", face_normals, radial))) < 0.0:
+        faces = faces[:, [0, 2, 1]]
+
     bones = _bones(p)
     names = tuple(item[0] for item in bones)
     bind_matrices = []
@@ -295,11 +388,15 @@ def build_humanoid(p):
         matrix[:3, 3] = start
         bind_matrices.append(matrix)
     weights = _skin_weights(vertices, bones)
-    return SkinnedHumanoid(
-        vertices.astype(np.float32), faces, names, weights,
-        np.asarray(bind_matrices, dtype=np.float32), colors
-    )
 
+    return SkinnedHumanoid(
+        vertices.astype(np.float32),
+        faces,
+        names,
+        weights,
+        np.asarray(bind_matrices, dtype=np.float32),
+        colors,
+    )
 
 def _normals(vertices, faces):
     normals = np.zeros_like(vertices)
