@@ -171,6 +171,8 @@ def build_humanoid(p):
     # (start, end, r_start, r_end) encoded in the same fields.
     groups = {
         "orange": [],
+        "orange_light": [],
+        "neck": [],
         "ivory": [],
         "face": [],
         "eye_white": [],
@@ -213,40 +215,68 @@ def build_humanoid(p):
     # Continuous orange anatomy: a shaped chest, narrower waist, abdomen,
     # central pelvis and connected arms/neck. Overlap is deliberately fused.
     ell("orange", (0.0, 1.285, 0.0), (0.205, 0.305, 0.142), ORANGE)
-    ell("orange", (0.0, 1.435, -0.002), (0.238, 0.165, 0.151), ORANGE_LIGHT)
+    ell("orange", (0.0, 1.435, -0.002), (0.238, 0.165, 0.151), ORANGE)
     ell("orange", (0.0, 1.185, 0.004), (0.174, 0.175, 0.124), ORANGE)
     ell("orange", pelvis + np.array([0.0, -0.005, 0.0]),
         (0.184, 0.142, 0.132), ORANGE)
-    cap("orange", (0.0, 1.505, 0.0), neck + np.array([0.0, 0.025, 0.0]),
-        0.061, 0.059, NECK_ORANGE)
+    cap("neck", (0.0, 1.505, 0.0), neck + np.array([0.0, 0.025, 0.0]),
+        0.057, 0.055, NECK_ORANGE)
+
+    # Pectoral and abdominal relief is built into the same SDF surface.
+    # These shallow volumes add anatomical definition without creating plates.
+    for sign in (-1.0, 1.0):
+        ell("orange_light", (sign * 0.095, 1.452, -0.126),
+            (0.108, 0.071, 0.043), ORANGE_LIGHT)
+        ell("orange_light", (sign * 0.050, 1.315, -0.132),
+            (0.047, 0.066, 0.027), ORANGE_LIGHT)
+        ell("orange_light", (sign * 0.049, 1.205, -0.122),
+            (0.043, 0.050, 0.025), ORANGE_LIGHT)
 
     # Smooth orange upper arms, forearms, palms and hands. Joint transitions
     # overlap far enough that the final skin has no exposed tube ends.
     for side in range(2):
-        cap("orange", shoulders[side], elbows[side], 0.061, 0.049, ORANGE)
-        cap("orange", elbows[side], wrists[side], 0.049, 0.038, ORANGE_LIGHT)
-        cap("orange", wrists[side], hands[side], 0.034, 0.026, ORANGE)
-        palm_center = wrists[side] + (hands[side] - wrists[side]) * 0.31
-        ell("orange", palm_center, (0.040, 0.052, 0.032), ORANGE)
+        cap("orange", shoulders[side], elbows[side], 0.064, 0.050, ORANGE)
+        cap("orange", elbows[side], wrists[side], 0.050, 0.039, ORANGE)
+        arm_axis = hands[side] - wrists[side]
+        arm_length = max(float(np.linalg.norm(arm_axis)), 1e-6)
+        hand_dir = arm_axis / arm_length
+        palm_center = wrists[side] + arm_axis * 0.38
+        ell("orange", palm_center, (0.036, 0.050, 0.027), ORANGE)
+        # A compact palm with five tapered fingers follows the existing hand bone.
+        side_axis = np.array([1.0 if side else -1.0, 0.0, 0.0])
+        finger_base = hands[side] + hand_dir * 0.006
+        for finger_index in range(4):
+            spread = (finger_index - 1.5) * 0.012
+            start = finger_base + side_axis * spread
+            end = start + hand_dir * (0.052 - abs(finger_index - 1.5) * 0.004)
+            end += np.array([0.0, -0.004, -0.006])
+            cap("orange", start, end, 0.008, 0.0055, ORANGE)
+        thumb_start = palm_center + side_axis * 0.026
+        thumb_end = thumb_start + hand_dir * 0.035 - side_axis * 0.024
+        cap("orange", thumb_start, thumb_end, 0.010, 0.006, ORANGE)
 
     # Ivory ceramic shoulder yoke, rounded caps, outer hip pieces, legs,
     # knee shells and shaped feet. Every piece is joined to its neighbour.
     ell("ivory", chest + np.array([0.0, 0.045, 0.0]),
-        (0.258, 0.059, 0.151), IVORY)
+        (0.246, 0.052, 0.132), IVORY)
     for side in range(2):
         sign = -1.0 if side == 0 else 1.0
         ell("ivory", shoulders[side] + np.array([0.0, 0.008, 0.0]),
-            (0.091, 0.094, 0.095), IVORY)
+            (0.078, 0.082, 0.082), IVORY)
         ell("ivory", hips[side] + np.array([sign * 0.026, 0.005, 0.0]),
-            (0.068, 0.124, 0.104), IVORY)
-        cap("ivory", hips[side], knees[side], 0.096, 0.073, IVORY)
+            (0.061, 0.112, 0.091), IVORY)
+        cap("ivory", hips[side], knees[side], 0.098, 0.074, IVORY)
+        ell("ivory", (hips[side] + knees[side]) * 0.5,
+            (0.101, 0.292, 0.088), IVORY)
         ell("ivory", knees[side] + np.array([0.0, 0.0, -0.018]),
             (0.073, 0.069, 0.054), IVORY)
-        cap("ivory", knees[side], ankles[side], 0.071, 0.053, IVORY)
+        cap("ivory", knees[side], ankles[side], 0.073, 0.055, IVORY)
+        ell("ivory", (knees[side] + ankles[side]) * 0.5,
+            (0.073, 0.290, 0.065), IVORY)
         foot_center = ankles[side] + (toes[side] - ankles[side]) * 0.48
-        ell("ivory", foot_center, (0.075, 0.052, 0.145), IVORY)
+        ell("ivory", foot_center, (0.082, 0.053, 0.158), IVORY)
         ell("ivory", ankles[side] + np.array([0.0, -0.012, -0.065]),
-            (0.071, 0.046, 0.090), IVORY)
+            (0.073, 0.046, 0.092), IVORY)
 
     # Head and face: a smooth pale face, small ears, readable nose and mouth.
     # Eyes are fused surface details rather than floating balls or a visor.
@@ -257,20 +287,22 @@ def build_humanoid(p):
     for sign in (-1.0, 1.0):
         ell("face", face_center + np.array([sign * 0.112, -0.004, 0.0]),
             (0.018, 0.044, 0.026), FACE)
-        eye_center = face_center + np.array([sign * 0.043, 0.025, -0.095])
-        ell("eye_white", eye_center, (0.023, 0.013, 0.011), EYE_WHITE)
-        ell("iris", eye_center + np.array([0.0, 0.0, -0.010]),
-            (0.0085, 0.0095, 0.0055), IRIS_BLUE)
-        ell("pupil", eye_center + np.array([0.0, 0.0, -0.014]),
-            (0.0038, 0.0055, 0.0028), PUPIL)
-        ell("face", eye_center + np.array([0.0, 0.019, 0.002]),
-            (0.026, 0.0045, 0.006), FACE)
-    ell("face", face_center + np.array([0.0, -0.030, -0.102]),
-        (0.016, 0.032, 0.017), FACE)
-    ell("face", face_center + np.array([0.0, -0.058, -0.104]),
-        (0.021, 0.010, 0.010), FACE)
-    ell("lip", face_center + np.array([0.0, -0.086, -0.098]),
-        (0.022, 0.0038, 0.0045), LIP)
+        eye_center = face_center + np.array([sign * 0.043, 0.025, -0.096])
+        ell("eye_white", eye_center, (0.025, 0.015, 0.012), EYE_WHITE)
+        ell("iris", eye_center + np.array([0.0, 0.0, -0.011]),
+            (0.010, 0.011, 0.006), IRIS_BLUE)
+        ell("pupil", eye_center + np.array([0.0, 0.0, -0.015]),
+            (0.0045, 0.0065, 0.003), PUPIL)
+        ell("face", eye_center + np.array([0.0, 0.020, 0.002]),
+            (0.029, 0.005, 0.007), FACE)
+        ell("face", eye_center + np.array([0.0, 0.042, 0.004]),
+            (0.031, 0.006, 0.007), FACE)
+    ell("face", face_center + np.array([0.0, -0.030, -0.112]),
+        (0.018, 0.038, 0.021), FACE)
+    ell("face", face_center + np.array([0.0, -0.060, -0.118]),
+        (0.023, 0.012, 0.014), FACE)
+    ell("lip", face_center + np.array([0.0, -0.087, -0.108]),
+        (0.024, 0.0045, 0.006), LIP)
 
     # Vectorised signed-distance primitives. Ellipsoid distance uses the
     # standard first-order exact-distance approximation; capsules are tapered.
@@ -322,7 +354,7 @@ def build_humanoid(p):
 
     # A moderately dense grid gives a continuous, closed surface while keeping
     # first-run mesh generation practical on both Windows and GitHub runners.
-    step = 0.014
+    step = 0.012
     x_min, x_max = -0.56, 0.56
     y_min, y_max = -0.14, 2.02
     z_min, z_max = -0.43, 0.34
