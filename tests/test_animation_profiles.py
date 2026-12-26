@@ -153,7 +153,8 @@ class AnimationProfileTests(unittest.TestCase):
         )
         initial, _, phase = viewer.sample_world_foot_target(contact, side_phase=0.0, **args)
         self.assertEqual(phase, "stance")
-        lift_off, _, phase = viewer.sample_world_foot_target(contact, side_phase=0.63, **args)
+        for phase_step in (0.16, 0.32, 0.48, 0.60, 0.63):
+            lift_off, _, phase = viewer.sample_world_foot_target(contact, side_phase=phase_step, **args)
         self.assertEqual(phase, "swing")
         np.testing.assert_allclose(contact.swing_start, initial, atol=1e-10)
         target = contact.swing_target.copy()
