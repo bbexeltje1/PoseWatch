@@ -188,6 +188,25 @@ class AnimationProfileTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(mesh.weights)))
         np.testing.assert_allclose(mesh.weights.sum(axis=1), 1.0, atol=1e-5)
         self.assertTrue(np.all((mesh.bind_colors >= 0.0) & (mesh.bind_colors <= 1.0)))
+
+        # A limb must not borrow weights from the opposite side or the axial
+        # torso chain. Cross-chain influences visibly stretch the skin when
+        # the arms swing and the legs pass each other.
+        names = list(mesh.bone_names)
+        vertices = mesh.bind_vertices
+        x, y = vertices[:, 0], vertices[:, 1]
+        for sign, prefix in ((-1.0, "L"), (1.0, "R")):
+            arm_mask = (y > 1.02) & (sign * x > 0.17)
+            leg_mask = (y < 0.94) & (sign * x > 0.065)
+            arm_allowed = {prefix + "_upperarm", prefix + "_forearm", prefix + "_hand"}
+            leg_allowed = {prefix + "_thigh", prefix + "_calf", prefix + "_foot"}
+            arm_forbidden = [i for i, name in enumerate(names) if name not in arm_allowed]
+            leg_forbidden = [i for i, name in enumerate(names) if name not in leg_allowed]
+            self.assertGreater(int(np.count_nonzero(arm_mask)), 0)
+            self.assertGreater(int(np.count_nonzero(leg_mask)), 0)
+            self.assertLess(float(mesh.weights[np.ix_(arm_mask, arm_forbidden)].max()), 1e-6)
+            self.assertLess(float(mesh.weights[np.ix_(leg_mask, leg_forbidden)].max()), 1e-6)
+
         skinned, normals = viewer.skin_humanoid(mesh, pose)
         self.assertTrue(np.all(np.isfinite(skinned)))
         self.assertTrue(np.all(np.isfinite(normals)))
